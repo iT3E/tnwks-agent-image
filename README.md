@@ -184,12 +184,15 @@ with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes.
 
 ## The pins and their updates
 
-Renovate uses the presets of the app template, with no rule of this
-repository.
+Renovate uses the presets of the app template, and one rule of this
+repository: until milestone M4 of effort 0007 in tnwks-coe, each OpenClaw
+update waits for an approval on the Renovate Dashboard
+([`.github/renovate.json5`](.github/renovate.json5)). The effort builds and
+tests on one release. The rule goes at M4.
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
+| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. Held until M4 of effort 0007: each update waits for an approval on the Renovate Dashboard |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
 | kind, helm, kubectl | [`tests/kind/up.sh`](tests/kind/up.sh), a version and a sha256 each | By hand, from the checksum file of each release. Renovate does not read files under `tests/` |
