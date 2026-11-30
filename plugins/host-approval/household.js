@@ -135,6 +135,13 @@ export function checkHouseholdProductConfig(productConfig, config) {
   return errors;
 }
 
+// The name of a core tool from a catalog ID of the tool search
+// ("openclaw:core:sessions_send") or a plain name.
+export function coreToolName(id) {
+  if (typeof id !== "string") return undefined;
+  return id.startsWith("openclaw:core:") ? id.slice("openclaw:core:".length) : id;
+}
+
 export function isAskTool(config, toolName) {
   if (config.askTools.exact.has(toolName)) return true;
   return config.askTools.prefixes.some((p) => toolName.startsWith(p) && toolName.length > p.length);
@@ -187,6 +194,18 @@ function targetOfSendParams(params) {
   return agentOfSessionKey(params.sessionKey);
 }
 
+// A sessions_send call. A send to an answer agent marks the session of the
+// caller before it runs: the reply can come back later as a message of the
+// session, not as a tool result (a send with timeoutSeconds 0 returns
+// "accepted"). A send whose target the plugin can not tell (a label only)
+// marks too. The target is remembered by the call ID, so the stored result
+// can be matched to it.
+function sendCall(config, marks, toolCallId, params, ctx) {
+  const target = targetOfSendParams(params);
+  if (target === undefined || config.answerAgents.has(target)) mark(marks, ctx, () => {});
+  if (typeof toolCallId === "string" && toolCallId.length > 0) rememberCall(marks, toolCallId, target ?? null);
+}
+
 // Bound the memory: the oldest calls go first. A result with no call on
 // record is still checked by its own session key, or marked.
 function rememberCall(marks, toolCallId, target) {
@@ -222,21 +241,16 @@ export function decideHousehold(state, marks, event, ctx) {
     // the inner name. If the hook also sees the outer call, a write outside
     // a write session is refused here, and a send to another session is
     // remembered by the outer call ID, the ID of the stored result.
-    const inner = typeof params?.id === "string" ? params.id : undefined;
+    const inner = coreToolName(typeof params?.id === "string" ? params.id : undefined);
     if (inner && config.writeTools.has(inner) &&
         (typeof sessionKey !== "string" || !config.writeSessions.has(sessionKey))) {
       return block("a finance write runs only in the direct chat of an adult");
     }
-    if (inner === SEND_TOOL && typeof event.toolCallId === "string" && event.toolCallId.length > 0) {
-      rememberCall(marks, event.toolCallId, targetOfSendParams(params.args) ?? null);
-    }
+    if (inner === SEND_TOOL) sendCall(config, marks, event.toolCallId, params?.args, ctx);
     return undefined;
   }
   if (toolName === SEND_TOOL) {
-    // Remember the target of the call, so its result can be matched to it.
-    if (typeof event.toolCallId === "string" && event.toolCallId.length > 0) {
-      rememberCall(marks, event.toolCallId, targetOfSendParams(params) ?? null);
-    }
+    sendCall(config, marks, event.toolCallId, params, ctx);
     return undefined;
   }
   if (isAskTool(config, toolName) && isMarked(marks, sessionKey)) {
@@ -321,8 +335,9 @@ function readDispatchResult(message) {
     // A result that can not be read but names the send tool counts as one.
     return text.includes(SEND_TOOL) ? { unknown: true } : undefined;
   }
-  const id = wrapper.tool.id ?? wrapper.tool.name;
-  if (id !== SEND_TOOL) return undefined;
+  // The catalog entry names a core tool as { id: "openclaw:core:sessions_send",
+  // name: "sessions_send", source: "openclaw" }.
+  if (coreToolName(wrapper.tool.name) !== SEND_TOOL && coreToolName(wrapper.tool.id) !== SEND_TOOL) return undefined;
   const inner = wrapper.result && typeof wrapper.result === "object" ? wrapper.result : undefined;
   return { wrapper, inner };
 }

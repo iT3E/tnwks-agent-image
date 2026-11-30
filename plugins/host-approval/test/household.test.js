@@ -549,3 +549,91 @@ test("a write in a system event or heartbeat turn (trigger event) is refused out
     assert.equal(decideHousehold(state(), makeMarks(), write(), { agentId: "finance", sessionKey, ...event })?.block, true, sessionKey);
   }
 });
+
+// The stored dispatcher result as the SPK-12 rig saw it at 2026.11.12: the
+// catalog entry names the core tool by its catalog ID.
+function rigDispatchEvent(innerPayload, toolCallId = "toolu_rig1", tool = { id: "openclaw:core:sessions_send", name: "sessions_send", source: "openclaw" }) {
+  const wrapper = { tool, result: { content: [{ type: "text", text: JSON.stringify(innerPayload) }], details: innerPayload } };
+  return {
+    isSynthetic: false,
+    toolCallId,
+    toolName: "dispatch_action",
+    message: {
+      role: "toolResult", toolCallId, toolName: "dispatch_action",
+      content: [{ type: "text", text: JSON.stringify(wrapper) }], details: wrapper, isError: false,
+    },
+  };
+}
+const rigCtx = (ctx, toolCallId = "toolu_rig1") =>
+  ({ agentId: ctx.agentId, sessionKey: ctx.sessionKey, toolCallId, toolName: "dispatch_action" });
+
+test("the rig form of a dispatcher result (tool id openclaw:core:sessions_send) is marked and shape-checked", () => {
+  const st = state();
+  const marks = makeMarks();
+  const out = persistHousehold(st, marks, rigDispatchEvent(okFrom("agent:finance:main", "lab ok")), rigCtx(COORD));
+  assert.ok(out?.message, "the bad shape is replaced");
+  const wrapper = JSON.parse(out.message.content[0].text);
+  assert.equal(wrapper.tool.id, "openclaw:core:sessions_send");
+  assert.equal(wrapper.result.details.reply, SHAPE_NOTE);
+  assert.ok(decideHousehold(st, marks, { toolName: "web_fetch", params: { url: "https://x.test/" } }, COORD)?.requireApproval);
+  // A good shape stays as it is, and marks.
+  const good = makeMarks();
+  assert.equal(persistHousehold(st, good, rigDispatchEvent(okFrom("agent:finance:main")), rigCtx(COORD)), undefined);
+  assert.ok(decideHousehold(st, good, { toolName: "web_fetch", params: { url: "https://x.test/" } }, COORD)?.requireApproval);
+  // A match by the name alone, or by the ID alone.
+  for (const tool of [{ name: "sessions_send" }, { id: "openclaw:core:sessions_send" }]) {
+    const m = makeMarks();
+    persistHousehold(st, m, rigDispatchEvent(okFrom("agent:finance:main"), "toolu_rig1", tool), rigCtx(COORD));
+    assert.equal(m.sessions.has(COORD.sessionKey), true, JSON.stringify(tool));
+  }
+  // Another core tool through the dispatcher does not mark.
+  const other = makeMarks();
+  persistHousehold(st, other, rigDispatchEvent({ results: [] }, "toolu_rig1",
+    { id: "openclaw:core:memory_search", name: "memory_search", source: "openclaw" }), rigCtx(COORD));
+  assert.equal(decideHousehold(st, other, { toolName: "web_fetch", params: { url: "https://x.test/" } }, COORD), undefined);
+});
+
+// A send with timeoutSeconds 0 returns "accepted", and the reply comes back
+// later as a message of the coordinator session, not as a tool result. So the
+// send call itself marks the session, before it runs.
+test("a send to an answer agent marks the session at the call, before any result", () => {
+  const st = state();
+  const web = { toolName: "web_fetch", params: { url: "https://x.test/" } };
+  const sends = [
+    { toolName: "sessions_send", toolCallId: "s1", params: { sessionKey: "agent:finance:main", message: "q", timeoutSeconds: 0 } },
+    { toolName: "sessions_send", toolCallId: "s2", params: { agentId: "health", message: "q" } },
+    { toolName: "dispatch_action", toolCallId: "s3", params: { id: "sessions_send", args: { sessionKey: "agent:finance:main", message: "q", timeoutSeconds: 0 } } },
+    { toolName: "dispatch_action", toolCallId: "s4", params: { id: "openclaw:core:sessions_send", args: { sessionKey: "agent:health:main", message: "q" } } },
+    // A label only: the plugin can not tell the target, so it marks.
+    { toolName: "sessions_send", toolCallId: "s5", params: { label: "home", message: "q" } },
+  ];
+  for (const send of sends) {
+    const marks = makeMarks();
+    assert.equal(decideHousehold(st, marks, send, COORD), undefined, send.toolCallId);
+    assert.ok(decideHousehold(st, marks, web, COORD)?.requireApproval, send.toolCallId);
+    assert.equal(decideHousehold(st, marks, web, COORD_OTHER), undefined, send.toolCallId);
+  }
+  // The accepted result adds nothing, and the mark stays.
+  const marks = makeMarks();
+  decideHousehold(st, marks, sends[0], COORD);
+  persistHousehold(st, marks, sendResult({ runId: "r", status: "accepted", sessionKey: "agent:finance:main",
+    targetDisposition: "queued", delivery: { status: "pending" } }, "s1"), persistCtx(COORD, "s1"));
+  assert.ok(decideHousehold(st, marks, web, COORD)?.requireApproval);
+});
+
+test("a send to an agent that does not answer does not mark at the call", () => {
+  const st = state();
+  for (const send of [
+    { toolName: "sessions_send", toolCallId: "s6", params: { agentId: "infra", message: "q" } },
+    { toolName: "dispatch_action", toolCallId: "s7", params: { id: "openclaw:core:sessions_send", args: { sessionKey: "agent:coordinator:main", message: "q" } } },
+  ]) {
+    const marks = makeMarks();
+    decideHousehold(st, marks, send, COORD);
+    assert.equal(decideHousehold(st, marks, { toolName: "message", params: {} }, COORD), undefined, send.toolCallId);
+  }
+});
+
+test("an outer dispatcher write named by its catalog ID is refused outside a write session", () => {
+  const outer = { toolName: "dispatch_action", params: { id: "openclaw:core:fin_firefly__create_bill", args: {} } };
+  assert.equal(decideHousehold(state(), makeMarks(), outer, HOME)?.block, true);
+});

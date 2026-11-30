@@ -203,7 +203,11 @@ It has three rules:
   string that is not empty) and `sources` (a list of strings), and no other
   key, is replaced in the stored result with a fixed note. One outer
   ```` ```json ```` fence is allowed. A result whose target the plugin can
-  not tell also marks the session.
+  not tell also marks the session. The `sessions_send` call itself marks the
+  session too, before it runs, when its target is an agent of
+  `answerAgents` or the plugin can not tell the target: with
+  `timeoutSeconds: 0` the result is only `accepted`, and the reply comes
+  back later as a message of the session, not as a tool result.
 - **After a mark, an outward send asks.** Each tool of `askTools` asks a
   human in the marked session, with the call (the target, the URL) on the
   card.
@@ -211,8 +215,11 @@ It has three rules:
 The model reaches the MCP tools and most core tools through the dispatcher of
 the tool search (`dispatch_action`). The product runs `before_tool_call` for
 the inner call with the inner tool name, and stores the result under the
-dispatcher with the inner result in it (`{"tool": ..., "result": ...}`). So
-the plugin reads a `sessions_send` result in both forms, and refuses a write
+dispatcher with the inner result in it (`{"tool": ..., "result": ...}`). The
+`tool` entry names a core tool by its catalog ID and its name
+(`{"id": "openclaw:core:sessions_send", "name": "sessions_send"}`); the plugin
+matches the name, or the ID without the `openclaw:core:` prefix. So the
+plugin reads a `sessions_send` result in both forms, and refuses a write
 outside a write session also when it sees the outer call. The session key
 decides a write. The plugin does not read `ctx.trigger` or `ctx.requester`:
 an inner MCP call can come with neither, and a turn that another session
