@@ -1,7 +1,7 @@
 {
   "id": "host-approval",
   "name": "Host approval",
-  "description": "Asks the approver before each host server call that is not a listed read.",
+  "description": "Asks a human before a host server call that is not a listed read (host mode), or before a finance write and an outward send after a finance or health answer (household mode).",
   "categories": [
     "other"
   ],
@@ -11,15 +11,38 @@
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "required": [
-      "serverPrefixes",
-      "readProfile",
-      "approverId",
-      "approvalChannel",
-      "mcpUrl",
-      "mcpKeyEnv"
-    ],
     "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "host",
+          "household"
+        ]
+      },
+      "writeTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "writeSessions": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "answerAgents": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "askTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "serverPrefixes": {
         "type": "array",
         "items": {
