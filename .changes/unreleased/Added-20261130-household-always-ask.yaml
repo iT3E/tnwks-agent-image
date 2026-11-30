@@ -1,3 +1,0 @@
-kind: Added
-body: "host-approval: the household mode takes an alwaysAskTools list (exact names or patterns) whose tools ask a human in each session of each agent, and reads the tool name of an MCP catalog ID of the tool search."
-time: 2026-11-30T08:00:00.000000000Z

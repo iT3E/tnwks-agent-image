@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.8.0 - 2026-11-30
+
+### Added
+
+* host-approval: the household mode takes an alwaysAskTools list (exact names or patterns) whose tools ask a human in each session of each agent, and reads the tool name of an MCP catalog ID of the tool search.
+
 ## v0.7.0 - 2026-11-30
 
 ### Added
