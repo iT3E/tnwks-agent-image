@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.7.0 - 2026-11-30
+
+### Added
+
+* The household mode of the approval plugin (mode "household"): a finance write asks for an allow-once only in a direct chat session of an adult, a sessions_send answer of finance or health marks the session and has a fixed shape (answer, kind, sources), and after a mark each outward send tool asks. Each ask offers allow-once and deny only. The README names each config key
+
 ## v0.6.0 - 2026-11-30
 
 ### Changed
