@@ -85,7 +85,8 @@ HOST_TOOLS = {
 class ToolsRunInASandbox(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.plan = load_mock().PLANS["code-tools"]
+        mock = load_mock()
+        cls.plan = mock.PLANS["code-tools"]
         cls.mark = uuid.uuid4().hex[:12]
         cls.agent_host = kx(
             "-n", AGENT_NS, "exec", "agent", "-c", "agent", "--", "hostname"
@@ -100,13 +101,26 @@ class ToolsRunInASandbox(unittest.TestCase):
         )
         # The result of each step of the plan, by its index. The product can
         # change the ids of the calls, so the index is the place of the call.
-        index = {
-            use.get("id"): i for i, use in enumerate(cls.last.get("tool_uses", []))
-        }
+        # A step that runs again (the poll) has the texts of each run in one
+        # result.
+        uses = cls.last.get("tool_uses", [])
+        by_id = {r.get("id"): r for r in cls.last.get("tool_results", [])}
+        cls.steps_of_uses, cls.position = mock.plan_indexes(
+            cls.plan, [(by_id.get(u.get("id")) or {}).get("text", "") for u in uses]
+        )
         cls.results = {}
-        for result in cls.last.get("tool_results", []):
-            if result.get("id") in index:
-                cls.results[index[result["id"]]] = result
+        for use, i in zip(uses, cls.steps_of_uses):
+            result = by_id.get(use.get("id"))
+            if result is None or i is None:
+                continue
+            if i in cls.results:
+                earlier = cls.results[i]
+                result = {
+                    **result,
+                    "error": earlier["error"] or result.get("error"),
+                    "text": earlier["text"] + "\n" + (result.get("text") or ""),
+                }
+            cls.results[i] = result
         print(f"\nturn: exit {cls.turn.returncode}, answer {cls.last.get('answer')!r}")
         print(f"offered: {sorted(cls.last.get('tools_offered', []))}")
         for i, step in enumerate(cls.plan):
@@ -153,7 +167,8 @@ class ToolsRunInASandbox(unittest.TestCase):
 
     def test_turn_ran_each_step(self):
         self.assertEqual(self.turn.returncode, 0, self.turn.stderr[-3000:])
-        self.assertEqual(len(self.last.get("tool_uses", [])), len(self.plan))
+        self.assertEqual(self.position, len(self.plan))
+        self.assertEqual(sorted(set(self.steps_of_uses)), list(range(len(self.plan))))
         self.assertEqual(self.last.get("answer"), "MOCK-FINAL")
 
     def test_offered_tools(self):

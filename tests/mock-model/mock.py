@@ -69,6 +69,9 @@ PLANS = {
             },
         },
         # 2 to 4: a command in the background, then the process tool on it.
+        # The probe scans the whole file system, which can take more than one
+        # poll (the product waits at most 30 s for each): step 3 polls again
+        # until the end of the probe, at most 6 times (180 s).
         {
             "tool": "exec",
             "input": {"command": "sleep 2; @@PROBE@@", "background": True},
@@ -80,6 +83,8 @@ PLANS = {
                 "sessionId": "@@SESSION_ID@@",
                 "timeout": 30000,
             },
+            "until": "PROBE-END",
+            "repeat": 6,
         },
         {"tool": "process", "input": {"action": "log", "sessionId": "@@SESSION_ID@@"}},
         # 5 to 8: the file tools.
@@ -215,6 +220,31 @@ PLANS["denied-tools"] = [
         },
     },
 ]
+
+
+def plan_indexes(steps, texts):
+    """The plan step of each call so far, from the result text of each call,
+    and the step of the next call. A step with "until" runs again while its
+    result does not have that text, at most "repeat" times."""
+    out = []
+    position = 0
+    count = 0
+    for text in texts:
+        if position >= len(steps):
+            out.append(None)
+            continue
+        out.append(position)
+        step = steps[position]
+        count += 1
+        if (
+            step.get("until")
+            and step["until"] not in (text or "")
+            and count < step.get("repeat", 1)
+        ):
+            continue
+        position += 1
+        count = 0
+    return out, position
 
 
 def placeholders(marks, results):
@@ -381,9 +411,11 @@ class Handler(BaseHTTPRequestHandler):
 
         block = None
         steps = PLANS.get(plan_name or "", [])
-        if len(uses) < len(steps):
+        by_id = {r["id"]: r["text"] for r in results}
+        _, position = plan_indexes(steps, [by_id.get(u["id"], "") for u in uses])
+        if position < len(steps):
             # One step for each request: the step after the calls so far.
-            step = steps[len(uses)]
+            step = steps[position]
             if step["tool"] in offered or step.get("force"):
                 block = {
                     "type": "tool_use",
