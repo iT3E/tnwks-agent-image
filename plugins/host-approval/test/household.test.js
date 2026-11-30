@@ -637,3 +637,75 @@ test("an outer dispatcher write named by its catalog ID is refused outside a wri
   const outer = { toolName: "dispatch_action", params: { id: "openclaw:core:fin_firefly__create_bill", args: {} } };
   assert.equal(decideHousehold(state(), makeMarks(), outer, HOME)?.block, true);
 });
+
+// Section 4.2.5: the seven browser form tools ask a human in each session of
+// each agent, as the promptTools of the host mode do for main. One pattern
+// of each tool covers the browser server of each agent.
+const FORM_TOOLS = ["browser_click", "browser_drag", "browser_fill_form", "browser_handle_dialog",
+  "browser_press_key", "browser_select_option", "browser_type"];
+const ALWAYS = { ...RAW, alwaysAskTools: FORM_TOOLS.map((t) => `*__${t}`) };
+
+test("each browser form tool asks in each session of each agent, marked or not", () => {
+  const st = state(ALWAYS);
+  const sessions = [HOME, DIRECT1, DIRECT2, JOB, GROUP, COORD, COORD_OTHER,
+    { agentId: "health", sessionKey: "agent:health:main" }, {}];
+  for (const server of ["coord_browser", "fin_browser", "health_browser"]) {
+    for (const tool of FORM_TOOLS) {
+      for (const ctx of sessions) {
+        const out = decideHousehold(st, makeMarks(), { toolName: `${server}__${tool}`, params: { ref: "e1" } }, ctx);
+        assert.equal(out?.requireApproval?.title, "Browser action", `${server}__${tool} ${JSON.stringify(ctx)}`);
+        assert.deepEqual(out.requireApproval.allowedDecisions, ["allow-once", "deny"]);
+        assert.deepEqual(out.params, { ref: "e1" });
+      }
+    }
+  }
+  // A read of the browser asks nothing in a session with no mark.
+  for (const tool of ["fin_browser__browser_snapshot", "health_browser__browser_navigate"]) {
+    assert.equal(decideHousehold(st, makeMarks(), { toolName: tool, params: {} }, HOME), undefined, tool);
+  }
+  // Without the key, no tool asks always (the key is optional).
+  assert.equal(decideHousehold(state(), makeMarks(), { toolName: "fin_browser__browser_click", params: {} }, HOME), undefined);
+});
+
+test("a browser form tool through the dispatcher asks once, at the inner call", () => {
+  const st = state(ALWAYS);
+  const marks = makeMarks();
+  // The outer call names the tool by its catalog ID; the inner call of the
+  // same tool runs the hook again with the inner name and gets the card.
+  const outer = { toolName: "dispatch_action", toolCallId: "d1",
+    params: { id: "mcp:fin_browser:fin_browser__browser_type", args: { ref: "e2", text: "x" } } };
+  assert.equal(decideHousehold(st, marks, outer, HOME), undefined);
+  const inner = { toolName: "fin_browser__browser_type", toolCallId: "d1", params: { ref: "e2", text: "x" } };
+  const out = decideHousehold(st, marks, inner, HOME);
+  assert.equal(out?.requireApproval?.title, "Browser action");
+  assert.deepEqual(out.requireApproval.allowedDecisions, ["allow-once", "deny"]);
+});
+
+test("the always-ask list takes exact names and patterns, and refuses a bad entry", () => {
+  for (const ok of [[], ["coord_browser__browser_click"], ["coord_browser__*"], ["*__browser_type"]]) {
+    assert.equal(parseHouseholdConfig({ ...RAW, alwaysAskTools: ok }).ok, true, JSON.stringify(ok));
+  }
+  for (const bad of [["*"], ["*browser_type"], ["coord_*"], ["a b"], "browser_type", [1]]) {
+    assert.equal(parseHouseholdConfig({ ...RAW, alwaysAskTools: bad }).ok, false, JSON.stringify(bad));
+  }
+  // The same patterns work in askTools.
+  const st = state({ ...RAW, askTools: ["*__browser_navigate"] });
+  const marks = makeMarks();
+  decideHousehold(st, marks, { toolName: "sessions_send", toolCallId: "s1", params: { agentId: "finance", message: "q" } }, COORD);
+  assert.ok(decideHousehold(st, marks, { toolName: "coord_browser__browser_navigate", params: { url: "https://x.test/" } }, COORD)?.requireApproval);
+  assert.equal(decideHousehold(st, marks, { toolName: "coord_browser__browser_snapshot", params: {} }, COORD), undefined);
+});
+
+test("a write named by its MCP catalog ID in the outer call is refused outside a write session", () => {
+  const outer = { toolName: "dispatch_action", params: { id: "mcp:fin_firefly:fin_firefly__create_bill", args: {} } };
+  assert.equal(decideHousehold(state(), makeMarks(), outer, HOME)?.block, true);
+  assert.equal(decideHousehold(state(), makeMarks(), outer, DIRECT1), undefined);
+});
+
+test("the plugin loads with alwaysAskTools in its manifest schema", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const manifest = JSON.parse(await readFile(new URL("../openclaw.plugin.json", import.meta.url), "utf8"));
+  assert.ok(manifest.configSchema.properties.alwaysAskTools);
+  assert.ok(makePlugin().configSchema.jsonSchema.properties.alwaysAskTools);
+  assert.equal(makePlugin().configSchema.safeParse(ALWAYS).success, true);
+});

@@ -43,6 +43,12 @@
           "type": "string"
         }
       },
+      "alwaysAskTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "serverPrefixes": {
         "type": "array",
         "items": {
