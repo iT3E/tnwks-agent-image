@@ -111,7 +111,7 @@ RUN set -eu; \
     grep -Eq '^# fail 0$' /tmp/unit-tests.tap; \
     rm /tmp/unit-tests.tap; \
     mkdir -p /opt/openclaw/local-plugins/host-approval; \
-    cp index.js lib.js openclaw.plugin.json package.json /opt/openclaw/local-plugins/host-approval/; \
+    cp household.js index.js lib.js openclaw.plugin.json package.json /opt/openclaw/local-plugins/host-approval/; \
     chown -R root:root /opt/openclaw/local-plugins; \
     chmod -R a+rX,go-w /opt/openclaw/local-plugins
 

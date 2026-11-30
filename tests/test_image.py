@@ -154,9 +154,16 @@ class ImageContract(unittest.TestCase):
             "test -w index.js && echo writable || echo read-only",
         ).stdout.split()
         self.assertEqual(
-            out[:4], ["./index.js", "./lib.js", "./openclaw.plugin.json", "./package.json"]
+            out[:5],
+            [
+                "./household.js",
+                "./index.js",
+                "./lib.js",
+                "./openclaw.plugin.json",
+                "./package.json",
+            ],
         )
-        self.assertEqual(out[4:], ["0", "read-only"])
+        self.assertEqual(out[5:], ["0", "read-only"])
 
     def test_plugins_at_the_product_release(self):
         script = (

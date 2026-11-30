@@ -35,6 +35,7 @@ export const DEFAULT_KNOWN_TOOLS = Object.freeze([
 ]);
 
 const CONFIG_KEYS = new Set([
+  "mode",
   "serverPrefixes",
   "knownTools",
   "readProfile",
@@ -72,6 +73,9 @@ export function parseConfig(raw) {
   for (const key of Object.keys(raw)) {
     if (!CONFIG_KEYS.has(key)) errors.push(`unknown key: ${key}`);
   }
+  // The host mode is the default. The household mode has its own config
+  // (household.js); index.js picks the mode.
+  if (raw.mode !== undefined && raw.mode !== "host") errors.push('mode: "host" or no value, in the host mode');
   const serverPrefixes = raw.serverPrefixes;
   if (!isStringArray(serverPrefixes) || serverPrefixes.length === 0 || !serverPrefixes.every((p) => isNonEmptyString(p) && p.endsWith("__"))) {
     errors.push("serverPrefixes: a list of one or more tool name prefixes, each ending in __");
