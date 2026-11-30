@@ -42,6 +42,7 @@ const configSchema = {
       writeSessions: { type: "object", additionalProperties: { type: "string" } },
       answerAgents: { type: "array", items: { type: "string" } },
       askTools: { type: "array", items: { type: "string" } },
+      alwaysAskTools: { type: "array", items: { type: "string" } },
       serverPrefixes: { type: "array", items: { type: "string" } },
       knownTools: { type: "array", items: { type: "string" } },
       readProfile: { type: "string" },

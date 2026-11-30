@@ -189,7 +189,7 @@ effort 0007 in tnwks-coe, sections 4.2.1 and 4.2.4, controls 5 and 9). The
 code is in [`household.js`](plugins/host-approval/household.js), and its unit
 tests are in
 [`test/household.test.js`](plugins/host-approval/test/household.test.js).
-It has three rules:
+It has four rules:
 
 - **A finance write asks the adult in his own direct chat.** A tool of
   `writeTools` runs only in a session of `writeSessions`, after an
@@ -211,14 +211,19 @@ It has three rules:
 - **After a mark, an outward send asks.** Each tool of `askTools` asks a
   human in the marked session, with the call (the target, the URL) on the
   card.
+- **A browser form tool always asks.** Each tool of `alwaysAskTools` asks a
+  human in each session of each agent, marked or not, as the `promptTools`
+  of the host mode do for main (Design Doc of effort 0007, section 4.2.5).
 
 The model reaches the MCP tools and most core tools through the dispatcher of
 the tool search (`dispatch_action`). The product runs `before_tool_call` for
 the inner call with the inner tool name, and stores the result under the
 dispatcher with the inner result in it (`{"tool": ..., "result": ...}`). The
 `tool` entry names a core tool by its catalog ID and its name
-(`{"id": "openclaw:core:sessions_send", "name": "sessions_send"}`); the plugin
-matches the name, or the ID without the `openclaw:core:` prefix. So the
+(`{"id": "openclaw:core:sessions_send", "name": "sessions_send"}`), and an
+MCP tool as `mcp:<server>:<tool name>`. The plugin matches the name, or the
+tool name at the end of the ID. A tool of `alwaysAskTools` asks at the inner
+call only, so one call gets one card. So the
 plugin reads a `sessions_send` result in both forms, and refuses a write
 outside a write session also when it sees the outer call. The session key
 decides a write. The plugin does not read `ctx.trigger` or `ctx.requester`:
@@ -239,7 +244,8 @@ and `mode: "household"` in the config of the entry:
 | `writeTools` | The exact tool names of the finance writes, as the agent sees them (`<server>__<tool>`): the 15 create and update tools of the finance route, for example `fin_firefly__create_bill` |
 | `writeSessions` | The direct chat session keys of finance, each with its identity link: `{"agent:finance:direct:adult1": "adult1", "agent:finance:direct:adult2": "adult2"}`. The value must be the peer of the key |
 | `answerAgents` | The agents whose answers have the fixed shape and mark the session: `["finance", "health"]` |
-| `askTools` | The tools that ask after a mark: exact names, or a server prefix with a star (`coord_browser__*` for each browser tool of the coordinator). For example `["message", "web_fetch", "coord_browser__*"]` |
+| `askTools` | The tools that ask after a mark: exact names, a server prefix with a star (`coord_browser__*` for each browser tool of the coordinator), or a star and a tool name (`*__browser_navigate` for that tool of each server). For example `["message", "web_fetch", "coord_browser__*"]` |
+| `alwaysAskTools` | Optional. The tools that ask in each session, in the same forms as `askTools`: the seven browser form tools of each agent, `["*__browser_click", "*__browser_drag", "*__browser_fill_form", "*__browser_handle_dialog", "*__browser_press_key", "*__browser_select_option", "*__browser_type"]` |
 | `timeoutMs` | The time a card waits, at most and by default 600000 (10 minutes) |
 
 The plugin checks the product config at its load, and refuses each tool call

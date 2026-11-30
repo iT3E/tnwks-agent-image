@@ -17,6 +17,9 @@
 // 3. After a mark, each tool of `askTools` (an outward send: `message`,
 //    `web_fetch`, a browser navigation or form tool) asks a human in that
 //    session.
+// 4. Each tool of `alwaysAskTools` (the browser form tools, section 4.2.5)
+//    asks a human in each session of each agent, marked or not, as the
+//    `promptTools` of the host mode do for main.
 //
 // Each ask offers `allow-once` and `deny` only. Any fault of config or of
 // the hook refuses the call.
@@ -35,17 +38,40 @@ export const SHAPE_NOTE =
   "The approval plugin removed this reply: it did not have the fixed answer shape " +
   '(one JSON object with "answer", "kind" and "sources").';
 
-const CONFIG_KEYS = new Set(["mode", "writeTools", "writeSessions", "answerAgents", "askTools", "timeoutMs"]);
+const CONFIG_KEYS = new Set([
+  "mode", "writeTools", "writeSessions", "answerAgents", "askTools", "alwaysAskTools", "timeoutMs",
+]);
 
 // A session key of the product: agent:<agent id>:<rest>.
 const SESSION_KEY = /^agent:([a-z0-9][a-z0-9_-]*):(.+)$/;
 // A direct chat session key with an identity link: agent:<id>:direct:<peer>.
 const DIRECT_SESSION_KEY = /^agent:[a-z0-9][a-z0-9_-]*:direct:([A-Za-z0-9][A-Za-z0-9_-]*)$/;
 const AGENT_ID = /^[a-z0-9][a-z0-9_-]*$/;
-// A tool name: an exact name, or a server prefix with a star at the end
-// ("coord_browser__*").
+// A tool name: an exact name, a server prefix with a star at the end
+// ("coord_browser__*"), or a star and a tool of each server
+// ("*__browser_click").
 const TOOL_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/;
 const TOOL_PREFIX = /^[A-Za-z0-9][A-Za-z0-9_.-]*__\*$/;
+const TOOL_SUFFIX = /^\*__[A-Za-z0-9][A-Za-z0-9_.-]*$/;
+
+function isToolPattern(t) {
+  return TOOL_NAME.test(t) || TOOL_PREFIX.test(t) || TOOL_SUFFIX.test(t);
+}
+
+function toolPatterns(list) {
+  return Object.freeze({
+    exact: new Set(list.filter((t) => !t.includes("*"))),
+    prefixes: Object.freeze(list.filter((t) => t.endsWith("*")).map((t) => t.slice(0, -1))),
+    suffixes: Object.freeze(list.filter((t) => t.startsWith("*")).map((t) => t.slice(1))),
+  });
+}
+
+function matchesTool(patterns, toolName) {
+  if (typeof toolName !== "string") return false;
+  if (patterns.exact.has(toolName)) return true;
+  if (patterns.prefixes.some((p) => toolName.startsWith(p) && toolName.length > p.length)) return true;
+  return patterns.suffixes.some((x) => toolName.endsWith(x) && toolName.length > x.length);
+}
 
 function isStringArray(v) {
   return Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -90,9 +116,12 @@ export function parseHouseholdConfig(raw) {
     errors.push("answerAgents: a list of one or more agent IDs");
   }
   const askTools = raw.askTools;
-  if (!isStringArray(askTools) || askTools.length === 0 ||
-      !askTools.every((t) => TOOL_NAME.test(t) || TOOL_PREFIX.test(t))) {
-    errors.push("askTools: a list of one or more exact tool names or server prefixes (server__*)");
+  if (!isStringArray(askTools) || askTools.length === 0 || !askTools.every(isToolPattern)) {
+    errors.push("askTools: a list of one or more exact tool names or patterns (server__*, *__tool)");
+  }
+  const alwaysAskTools = raw.alwaysAskTools ?? [];
+  if (!isStringArray(alwaysAskTools) || !alwaysAskTools.every(isToolPattern)) {
+    errors.push("alwaysAskTools: a list of exact tool names or patterns (server__*, *__tool)");
   }
   const timeoutMs = raw.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) {
@@ -106,10 +135,8 @@ export function parseHouseholdConfig(raw) {
       writeTools: new Set(writeTools),
       writeSessions: sessions,
       answerAgents: new Set(answerAgents),
-      askTools: Object.freeze({
-        exact: new Set(askTools.filter((t) => !t.endsWith("*"))),
-        prefixes: Object.freeze(askTools.filter((t) => t.endsWith("*")).map((t) => t.slice(0, -1))),
-      }),
+      askTools: toolPatterns(askTools),
+      alwaysAskTools: toolPatterns(alwaysAskTools),
       timeoutMs,
     }),
   };
@@ -135,16 +162,23 @@ export function checkHouseholdProductConfig(productConfig, config) {
   return errors;
 }
 
-// The name of a core tool from a catalog ID of the tool search
-// ("openclaw:core:sessions_send") or a plain name.
+// The tool name from a catalog ID of the tool search
+// ("<source>:<source name>:<tool name>", for example
+// "openclaw:core:sessions_send" or "mcp:fin_firefly:fin_firefly__create_bill"),
+// or a plain name. A tool name has no colon.
+const CATALOG_ID = /^[a-z][a-z0-9_-]*:[^:]+:([^:]+)$/;
 export function coreToolName(id) {
   if (typeof id !== "string") return undefined;
-  return id.startsWith("openclaw:core:") ? id.slice("openclaw:core:".length) : id;
+  const m = CATALOG_ID.exec(id);
+  return m ? m[1] : id;
 }
 
 export function isAskTool(config, toolName) {
-  if (config.askTools.exact.has(toolName)) return true;
-  return config.askTools.prefixes.some((p) => toolName.startsWith(p) && toolName.length > p.length);
+  return matchesTool(config.askTools, toolName);
+}
+
+export function isAlwaysAskTool(config, toolName) {
+  return matchesTool(config.alwaysAskTools, toolName);
 }
 
 export function agentOfSessionKey(sessionKey) {
@@ -252,6 +286,12 @@ export function decideHousehold(state, marks, event, ctx) {
   if (toolName === SEND_TOOL) {
     sendCall(config, marks, event.toolCallId, params, ctx);
     return undefined;
+  }
+  // The browser form tools (section 4.2.5) ask in each session, marked or
+  // not. Through the dispatcher the hook runs for the inner call with the
+  // inner name, so the outer call above asks nothing (one card per call).
+  if (isAlwaysAskTool(config, toolName)) {
+    return approval(config, "Browser action", "warning", toolName, params);
   }
   if (isAskTool(config, toolName) && isMarked(marks, sessionKey)) {
     return approval(config, "Send after a finance or health answer", "warning", toolName, params);
