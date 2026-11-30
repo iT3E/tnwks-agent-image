@@ -523,3 +523,29 @@ test("the outer call ID gives the target of a dispatcher send whose result has n
   persistHousehold(st, marks, dispatchResult({ runId: "r", status: "error", error: "e" }), dispatchCtx(COORD));
   assert.equal(decideHousehold(st, marks, { toolName: "message", params: {} }, COORD), undefined);
 });
+
+// The turn fields of the SPK-12 rig at 2026.11.12: a sub-agent child session
+// and its completion turn inherit the requester of the parent with
+// senderIsOwner true and trigger "user"; a system event or heartbeat turn has
+// trigger "event". None of them is a direct chat session.
+test("a write in a sub-agent session or its completion turn in the Home is refused, with the inherited owner requester", () => {
+  const inherited = { trigger: "user", requester: { channel: "webchat", senderIsOwner: true } };
+  for (const sessionKey of [
+    "agent:finance:subagent:0b6f8e9c-2a41-4d4e-9b8e-3f0c2d1a7e55",
+    "agent:finance:main",
+  ]) {
+    for (const toolName of WRITES) {
+      assert.equal(decideHousehold(state(), makeMarks(), { toolName, params: {} }, { agentId: "finance", sessionKey, ...inherited })?.block,
+        true, `${toolName} in ${sessionKey}`);
+    }
+    const outer = { toolName: "dispatch_action", params: { id: WRITES[7], args: {} } };
+    assert.equal(decideHousehold(state(), makeMarks(), outer, { agentId: "finance", sessionKey, ...inherited })?.block, true);
+  }
+});
+
+test("a write in a system event or heartbeat turn (trigger event) is refused outside a direct chat", () => {
+  const event = { trigger: "event", requester: { channel: "webchat", senderIsOwner: false } };
+  for (const sessionKey of ["agent:finance:main", "agent:finance:cron:job:run:r1", "agent:finance:heartbeat"]) {
+    assert.equal(decideHousehold(state(), makeMarks(), write(), { agentId: "finance", sessionKey, ...event })?.block, true, sessionKey);
+  }
+});
