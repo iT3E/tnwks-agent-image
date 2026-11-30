@@ -51,6 +51,10 @@ KNOWN_TOOLS = {
     "process",
     "read",
     "sessions_yield",
+    # The list, wait and cancel of the sub-agent runs of the agent (offered
+    # from 2026.11.12). It runs in the gateway, reads the run registry of the
+    # product and runs no code (src/agents/tools/subagents-tool.ts).
+    "subagents",
     "tool_describe",
     "tool_search",
     # The search of the web. It runs in the gateway, not in a sandbox: one

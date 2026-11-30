@@ -8,4 +8,18 @@
     "github>iT3E/github-workflows//renovate/default.json5#v1.10.1",
     "github>iT3E/github-workflows//renovate/python.json5#v1.10.1",
   ],
+  packageRules: [
+    {
+      // Effort 0007 in tnwks-coe (the trust domains of the household agents)
+      // builds and tests on OpenClaw 2026.11.12. Until its milestone M4, each
+      // OpenClaw update (a new tag or a new digest) waits for an approval on
+      // the Renovate Dashboard, so the release does not move under the build.
+      // Remove this rule at M4.
+      description: "OpenClaw: held at 2026.11.12 until M4 of effort 0007",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/openclaw/openclaw"],
+      dependencyDashboardApproval: true,
+      dependencyDashboardCategory: "Held until M4 of effort 0007",
+    },
+  ],
 }
