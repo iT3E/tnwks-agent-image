@@ -8,6 +8,11 @@
   "activation": {
     "onStartup": true
   },
+  "contracts": {
+    "agentToolResultMiddleware": [
+      "openclaw"
+    ]
+  },
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
@@ -92,6 +97,26 @@
       },
       "mcpKeyEnv": {
         "type": "string"
+      },
+      "resultCaps": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "maxChars": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 64000
+            },
+            "tools": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        }
       }
     }
   },

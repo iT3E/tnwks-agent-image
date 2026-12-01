@@ -268,6 +268,45 @@ The hooks are the product's own (OpenClaw `2026.11.13`):
 stores it (`docs/plugins/hooks/tool-policy.md`,
 `docs/plugins/plugin-permission-requests.md`).
 
+### The result cap
+
+Both modes take an optional `resultCaps` key (effort 0007 in tnwks-coe,
+WS8). It sets, for each agent ID, a limit in characters (`maxChars`, 1,000
+to 64,000) and a list of exact tool names (`tools`). A text result of a
+listed tool that is longer than the limit keeps its first and its last half
+of the limit, and one line in the middle says that the plugin cut it, the
+original size, and how to read the rest (the paging or range arguments of
+that tool). The code is in [`cap.js`](plugins/host-approval/cap.js), and its
+unit tests are in [`test/cap.test.js`](plugins/host-approval/test/cap.test.js).
+
+```json
+"resultCaps": { "infra": { "maxChars": 4000, "tools": ["exec", "cluster__pods_log"] } }
+```
+
+- **Off unless set.** With no `resultCaps`, the plugin registers no cap.
+- **Before the model and the store.** The cap is tool result middleware
+  (`api.registerAgentToolResultMiddleware`, contract
+  `agentToolResultMiddleware` in the manifest, runtime `openclaw`). The
+  product applies it after the tool runs and before it feeds the result back
+  to the model, so the next model request of the same run and the stored
+  transcript both get the short result. `tool_result_persist` changes the
+  stored copy only.
+- **An MCP call through the tool search** is cut by its inner tool name
+  (`dispatch_action` with the tool in its details).
+- **Never cut:** a result with an image or another block that is not text,
+  an error, a result at or under the limit, a result that holds a cut note,
+  and the tools `sessions_send`, `sessions_history`, `dispatch_action`,
+  `tool_call`, `tool_search` and `tool_describe` (the config refuses them).
+  So the answer shape check of the household mode still reads each answer
+  whole, after the cap.
+- **Not a control.** A fault in the cap leaves the result as it was. The log
+  line names the tool and the agent only.
+
+The update check has rows for it: with `resultCaps` on the host read tool,
+a read of about 39,000 characters reaches the next model request and the
+stored transcript cut, with one note and without its middle, and a short
+read is as it was.
+
 ## The pins and their updates
 
 Renovate uses the presets of the app template, and one rule of this

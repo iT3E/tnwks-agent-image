@@ -12,6 +12,8 @@
 // of a group or of a job is refused before a card. Any fault of config or
 // of the hook refuses the call.
 
+import { parseResultCaps } from "./cap.js";
+
 export const PLUGIN_ID = "host-approval";
 export const MAX_TIMEOUT_MS = 600_000;
 const DEFAULT_TIMEOUT_MS = 600_000;
@@ -46,6 +48,7 @@ const CONFIG_KEYS = new Set([
   "timeoutMs",
   "mcpUrl",
   "mcpKeyEnv",
+  "resultCaps",
 ]);
 
 // The MCP server of the host tools. The plugin manifest declares it, so it
@@ -109,10 +112,13 @@ export function parseConfig(raw) {
   if (Array.isArray(serverPrefixes) && !(serverPrefixes.length === 1 && serverPrefixes[0] === `${MCP_SERVER_NAME}__`)) {
     errors.push(`serverPrefixes: must be ["${MCP_SERVER_NAME}__"], the server of the manifest`);
   }
+  const resultCaps = parseResultCaps(raw.resultCaps);
+  if (!resultCaps.ok) errors.push(...resultCaps.errors);
   if (errors.length) return { ok: false, errors };
   return {
     ok: true,
     config: Object.freeze({
+      resultCaps: resultCaps.caps,
       serverPrefixes: Object.freeze([...serverPrefixes]),
       knownTools: new Set(knownTools),
       readProfile: raw.readProfile,

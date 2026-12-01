@@ -12,6 +12,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import {
   MCP_SERVER_NAME, PLUGIN_ID, checkProductConfig, checkServerRoutes, parseConfig, resolveConnection, safeDecide,
 } from "./lib.js";
+import { registerResultCaps } from "./cap.js";
 import {
   HOUSEHOLD_MODE, checkHouseholdProductConfig, makeMarks, parseHouseholdConfig, safeDecideHousehold,
   safePersistHousehold,
@@ -19,6 +20,19 @@ import {
 
 // The waits between two route checks while a name does not resolve.
 const RETRY_MS = [2000, 5000, 10000, 30000];
+
+// The result cap of each agent (cap.js): its limit and its tools.
+const RESULT_CAPS_SCHEMA = {
+  type: "object",
+  additionalProperties: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      maxChars: { type: "integer", minimum: 1000, maximum: 64000 },
+      tools: { type: "array", items: { type: "string" } },
+    },
+  },
+};
 
 const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUSEHOLD_MODE;
 
@@ -53,6 +67,7 @@ const configSchema = {
       timeoutMs: { type: "integer", minimum: 1, maximum: 600000 },
       mcpUrl: { type: "string" },
       mcpKeyEnv: { type: "string" },
+      resultCaps: RESULT_CAPS_SCHEMA,
     },
   },
 };
@@ -116,6 +131,8 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         serverName: MCP_SERVER_NAME,
         resolve: async (ctx) => resolveConnection(state, process.env, ctx),
       });
+      // The result cap (cap.js), off unless the config sets resultCaps.
+      if (parsed.ok) registerResultCaps(api, parsed.config.resultCaps, (line) => api.logger?.info?.(`${PLUGIN_ID}: ${line}`));
     },
   };
   return plugin;
@@ -146,6 +163,10 @@ function registerHousehold(plugin, api) {
   }, { priority: 1000 });
   // A synchronous hook: the product ignores a promise here.
   api.on("tool_result_persist", (event, ctx) => safePersistHousehold(state, marks, event, ctx, log), { priority: 1000 });
+  // The result cap (cap.js), off unless the config sets resultCaps. It runs
+  // before the product stores the result, so before tool_result_persist; it
+  // never takes sessions_send, whose answers the shape check reads whole.
+  if (state.config) registerResultCaps(api, state.config.resultCaps, log);
   // The manifest declares the host server. In this mode it never connects.
   api.registerMcpServerConnectionResolver({ serverName: MCP_SERVER_NAME, resolve: async () => null });
 }
