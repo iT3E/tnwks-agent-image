@@ -21,7 +21,8 @@ import {
 // The waits between two route checks while a name does not resolve.
 const RETRY_MS = [2000, 5000, 10000, 30000];
 
-// The result cap of each agent (cap.js): its limit and its tools.
+// The result cap of each agent (cap.js): its limit and its tools, and a
+// larger limit on each other tool.
 const RESULT_CAPS_SCHEMA = {
   type: "object",
   additionalProperties: {
@@ -30,6 +31,7 @@ const RESULT_CAPS_SCHEMA = {
     properties: {
       maxChars: { type: "integer", minimum: 1000, maximum: 64000 },
       tools: { type: "array", items: { type: "string" } },
+      allToolsMaxChars: { type: "integer", minimum: 1000, maximum: 64000 },
     },
   },
 };

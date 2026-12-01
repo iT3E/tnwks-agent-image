@@ -280,8 +280,17 @@ that tool). The code is in [`cap.js`](plugins/host-approval/cap.js), and its
 unit tests are in [`test/cap.test.js`](plugins/host-approval/test/cap.test.js).
 
 ```json
-"resultCaps": { "infra": { "maxChars": 4000, "tools": ["exec", "cluster__pods_log"] } }
+"resultCaps": { "infra": { "maxChars": 4000, "tools": ["exec", "cluster__pods_log"], "allToolsMaxChars": 40000 } }
 ```
+
+`allToolsMaxChars` (optional, at least `maxChars`) is a second limit for
+the text result of each other tool. It keeps each result under the size at
+which the model engine behind the model gateway saves a tool result to a
+file of its own and sends the model only a preview and a path: 50,000
+characters at Claude Agent SDK 0.3.332 (engine 2.1.332, `mw=50000`, the
+default ceiling of `maxResultSizeChars`). That file is in the model bridge
+pod, where the agent can not read it. An agent can set `allToolsMaxChars`
+with no `maxChars` and `tools`.
 
 - **Off unless set.** With no `resultCaps`, the plugin registers no cap.
 - **Before the model and the store.** The cap is tool result middleware

@@ -176,6 +176,39 @@ test("a fault in the cap leaves the result as it is", () => {
   assert.equal(lines2[0].includes("SECRET-LOOKING"), false);
 });
 
+test("allToolsMaxChars: each other tool is cut at the larger limit, a listed tool at its own", () => {
+  const p = parseResultCaps({ infra: { maxChars: 4000, tools: ["exec"], allToolsMaxChars: 40000 } });
+  assert.equal(p.ok, true, JSON.stringify(p.errors));
+  const big = "z".repeat(60000);
+  // A tool that is not listed: cut at 40,000, with the hint of the file read.
+  const out = capResult(p.caps, dispatched("github__get_file_contents", big), INFRA);
+  const cut = out.result.content[0].text;
+  assert.ok(cut.length > 40000 && cut.length < 40600);
+  assert.match(cut, /of github__get_file_contents: it kept the first 20000 and the last 20000 of \d+ characters/);
+  assert.match(cut, /no range .* search_code/);
+  // Under the larger limit: as it was.
+  assert.equal(capResult(p.caps, direct("memory_search", "m".repeat(30000)), INFRA), undefined);
+  // A listed tool keeps its own limit.
+  assert.ok(capResult(p.caps, direct("exec", "e".repeat(5000)), INFRA).result.content[0].text.length < 4600);
+  // Never: the answers of another agent, whatever their size.
+  assert.equal(capResult(p.caps, direct("sessions_send", big), INFRA), undefined);
+  // The matcher is every tool.
+  assert.equal(matcherOf(p.caps), undefined);
+  // allToolsMaxChars alone is a config.
+  assert.equal(parseResultCaps({ finance: { allToolsMaxChars: 40000 } }).ok, true);
+  // Wrong values.
+  for (const raw of [
+    { infra: { maxChars: 4000, tools: ["exec"], allToolsMaxChars: 3000 } },
+    { infra: { allToolsMaxChars: 64001 } }, { infra: { maxChars: 4000 } }, { infra: {} },
+  ]) assert.equal(parseResultCaps(raw).ok, false, JSON.stringify(raw));
+});
+
+test("the middleware with allToolsMaxChars is registered with no matcher", () => {
+  const { middlewares } = registerWith({ ...HOUSEHOLD, resultCaps: { finance: { allToolsMaxChars: 40000 } } }, HOUSEHOLD_PRODUCT);
+  assert.equal(middlewares.length, 1);
+  assert.equal("matcher" in middlewares[0].opts, false);
+});
+
 test("the matcher holds each listed tool and the dispatcher", () => {
   const m = matcherOf(caps());
   for (const t of ["dispatch_action", "tool_call", "exec", "cluster__pods_log", "fin_firefly__get_transactions"]) {

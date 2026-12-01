@@ -12,6 +12,12 @@
 // the stored copy only: the live turn keeps the original (the finding of the
 // household mode, OBS-361), so it can not cut the growth inside one tool loop.
 //
+// An agent can also set `allToolsMaxChars`, a second, larger limit on the
+// text result of each other tool (a backstop): it keeps each result under
+// the size at which the model engine behind the model gateway saves a tool
+// result to a file of its own (50,000 characters at Claude Agent SDK
+// 0.3.332), a file that the agent can not read.
+//
 // The cap is not a control. A fault in it leaves the result as it is.
 
 // The dispatcher of the tool search, and its older name. The product stores
@@ -58,28 +64,44 @@ export function parseResultCaps(raw) {
       continue;
     }
     for (const key of Object.keys(entry)) {
-      if (key !== "maxChars" && key !== "tools") errors.push(`${where}: unknown key: ${key}`);
+      if (!["maxChars", "tools", "allToolsMaxChars"].includes(key)) errors.push(`${where}: unknown key: ${key}`);
     }
-    const { maxChars, tools } = entry;
-    if (!Number.isInteger(maxChars) || maxChars < MIN_CAP || maxChars > MAX_CAP) {
-      errors.push(`${where}.maxChars: an integer from ${MIN_CAP} to ${MAX_CAP}`);
-    }
-    if (!Array.isArray(tools) || tools.length === 0 || !tools.every((t) => typeof t === "string" && TOOL_NAME.test(t))) {
-      errors.push(`${where}.tools: a list of one or more exact tool names`);
+    const { maxChars, tools, allToolsMaxChars } = entry;
+    const isCap = (v) => Number.isInteger(v) && v >= MIN_CAP && v <= MAX_CAP;
+    if (tools === undefined && maxChars === undefined) {
+      if (allToolsMaxChars === undefined) errors.push(`${where}: maxChars and tools, or allToolsMaxChars, or both`);
     } else {
-      for (const t of tools.filter((x) => NEVER_CAPPED.includes(x))) {
-        errors.push(`${where}.tools: ${t} is never cut`);
+      if (!isCap(maxChars)) errors.push(`${where}.maxChars: an integer from ${MIN_CAP} to ${MAX_CAP}`);
+      if (!Array.isArray(tools) || tools.length === 0 || !tools.every((t) => typeof t === "string" && TOOL_NAME.test(t))) {
+        errors.push(`${where}.tools: a list of one or more exact tool names`);
+      } else {
+        for (const t of tools.filter((x) => NEVER_CAPPED.includes(x))) {
+          errors.push(`${where}.tools: ${t} is never cut`);
+        }
       }
     }
-    caps.set(agent, Object.freeze({ maxChars, tools: new Set(Array.isArray(tools) ? tools : []) }));
+    if (allToolsMaxChars !== undefined) {
+      if (!isCap(allToolsMaxChars)) {
+        errors.push(`${where}.allToolsMaxChars: an integer from ${MIN_CAP} to ${MAX_CAP}`);
+      } else if (isCap(maxChars) && allToolsMaxChars < maxChars) {
+        errors.push(`${where}.allToolsMaxChars: at least maxChars`);
+      }
+    }
+    caps.set(agent, Object.freeze({
+      maxChars: isCap(maxChars) ? maxChars : undefined,
+      tools: new Set(Array.isArray(tools) ? tools : []),
+      allToolsMaxChars: isCap(allToolsMaxChars) ? allToolsMaxChars : undefined,
+    }));
   }
   if (errors.length) return { ok: false, errors };
   return { ok: true, caps };
 }
 
 // The tool names for the matcher of the middleware: each listed tool, and
-// the dispatcher, whose result carries an MCP call of the tool search.
+// the dispatcher, whose result carries an MCP call of the tool search. No
+// matcher (each tool) when an agent sets allToolsMaxChars.
 export function matcherOf(caps) {
+  for (const { allToolsMaxChars } of caps.values()) if (allToolsMaxChars !== undefined) return undefined;
   const names = new Set(DISPATCH_TOOLS);
   for (const { tools } of caps.values()) for (const t of tools) names.add(t);
   return [...names];
@@ -120,6 +142,10 @@ export function readMoreHint(tool) {
   }
   if (bare === "exec") return "a narrower command: head, tail, sed -n or grep on the output";
   if (bare === "web_fetch") return "a smaller maxChars";
+  if (bare === "get_file_contents") {
+    return "no range (the tool reads a whole file): list the directory and read a smaller file, or find the lines with search_code";
+  }
+  if (bare === "search_code" || bare === "memory_search") return "a narrower query and fewer results";
   return "the paging or range arguments of the tool";
 }
 
@@ -157,15 +183,17 @@ export function capResult(caps, event, ctx) {
   const cap = caps.get(ctx?.agentId);
   if (!cap) return undefined;
   const tool = innerToolName(event);
-  if (typeof tool !== "string" || !cap.tools.has(tool)) return undefined;
+  if (typeof tool !== "string" || NEVER_CAPPED.includes(tool)) return undefined;
+  const limit = cap.tools.has(tool) ? cap.maxChars : cap.allToolsMaxChars;
+  if (limit === undefined) return undefined;
   if (event?.isError === true) return undefined;
   const result = event?.result;
   const content = result?.content;
   if (!Array.isArray(content) || content.length === 0) return undefined;
   if (!content.every((b) => b && b.type === "text" && typeof b.text === "string")) return undefined;
   const text = content.map((b) => b.text).join("\n");
-  if (text.length <= cap.maxChars || text.includes(CUT_MARK)) return undefined;
-  return { result: { ...result, content: [{ type: "text", text: cutText(text, cap.maxChars, tool) }] } };
+  if (text.length <= limit || text.includes(CUT_MARK)) return undefined;
+  return { result: { ...result, content: [{ type: "text", text: cutText(text, limit, tool) }] } };
 }
 
 export function safeCapResult(caps, event, ctx, log = () => {}) {
@@ -187,9 +215,10 @@ export function registerResultCaps(api, caps, log) {
     log("the product has no tool result middleware: no result cap");
     return false;
   }
+  const matcher = matcherOf(caps);
   api.registerAgentToolResultMiddleware((event, ctx) => safeCapResult(caps, event, ctx, log), {
     runtimes: ["openclaw"],
-    matcher: matcherOf(caps),
+    ...(matcher ? { matcher } : {}),
   });
   return true;
 }
