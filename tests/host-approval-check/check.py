@@ -784,11 +784,23 @@ LONG_READ = "seq -f lab-line-%g 1 3000"  # about 39,000 characters
 
 
 def stored_transcripts():
-    """The text of the stored transcripts of the main agent: the files the
-    product reads back into a session, not its debug trajectory files."""
-    return sh("docker", "exec", name("agent"), "sh", "-c",
-              "for f in /home/node/data/state/agents/main/sessions/*.jsonl; do "
-              'case "$f" in *.trajectory.jsonl) ;; *) cat "$f" 2>/dev/null ;; esac; done; true', check=False)
+    """The text of the stored transcripts of the main agent. At this
+    release the product keeps them in SQLite (the table transcript_events of
+    each openclaw-agent.sqlite under the state directory, a large event as
+    zstd); node of the product reads them, read only."""
+    script = (
+        "const fs=require('fs'),path=require('path'),zlib=require('zlib');"
+        "const {DatabaseSync}=require('node:sqlite');"
+        "const walk=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap((e)=>e.isDirectory()?walk(path.join(d,e.name)):"
+        "e.name==='openclaw-agent.sqlite'?[path.join(d,e.name)]:[]);"
+        "let out='';"
+        "for(const f of walk('/home/node/data/state')){const db=new DatabaseSync(f,{readOnly:true});"
+        "try{for(const r of db.prepare('SELECT event_json, event_zstd FROM transcript_events').all())"
+        "out+=(r.event_json??zlib.zstdDecompressSync(r.event_zstd).toString('utf8'))+'\\n';}"
+        "catch(e){}finally{db.close();}}"
+        "process.stdout.write(out);"
+    )
+    return sh("docker", "exec", name("agent"), "node", "-e", script, check=False)
 
 
 def request_after(work, n):
