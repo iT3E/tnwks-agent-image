@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.10.0 - 2026-12-01
+
+### Added
+
+* host-approval: an optional resultCaps config, per agent, cuts a long text result of a listed tool to its start and its end with one note (the original size and how to read the rest), in the next model request of the run and in the stored transcript, and with allToolsMaxChars a larger limit on each other tool, under the 50,000 characters at which the model engine saves a result to a file of its own. Off unless set.
+
 ## v0.9.0 - 2026-12-01
 
 ### Changed
