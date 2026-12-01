@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.9.0 - 2026-12-01
+
+### Changed
+
+* OpenClaw 2026.11.13. Later OpenClaw updates still wait for an approval on the Renovate Dashboard until milestone M4 of effort 0007 in tnwks-coe
+
 ## v0.8.0 - 2026-11-30
 
 ### Added
