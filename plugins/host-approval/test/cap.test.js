@@ -158,6 +158,9 @@ test("the hint names the paging arguments of the pinned servers", () => {
   assert.match(readMoreHint("fin_firefly__get_transactions"), /limit and the next page/);
   assert.match(readMoreHint("exec"), /head, tail, sed -n or grep/);
   assert.match(readMoreHint("github__get_job_logs"), /tail_lines/);
+  assert.match(readMoreHint("flux2__get_kubernetes_logs"), /smaller limit of lines, or grep or since/);
+  assert.match(readMoreHint("flux__get_kubernetes_resources"), /smaller limit, or the filter arguments/);
+  assert.match(readMoreHint("grafana__query_loki_logs"), /narrower logql/);
   assert.match(readMoreHint("other__tool"), /paging or range arguments/);
 });
 

@@ -105,7 +105,11 @@ export function readMoreHint(tool) {
   const t = String(tool);
   const bare = t.includes("__") ? t.slice(t.lastIndexOf("__") + 2) : t;
   if (bare === "pods_log") return "a smaller tail (lines from the end), or previous for the last container";
-  if (bare === "get_kubernetes_logs") return "a smaller limit of lines";
+  if (bare === "get_kubernetes_logs") return "a smaller limit of lines, or grep or since";
+  if (bare === "get_kubernetes_events" || bare === "get_kubernetes_resources") {
+    return "a smaller limit, or the filter arguments of the tool (grep, since, selector or fields)";
+  }
+  if (bare === "query_loki_logs") return "a smaller limit, or a narrower logql or time range";
   if (bare === "get_job_logs") return "a smaller tail_lines";
   if (/^(pods_list|pods_list_in_namespace|resources_list|events_list|namespaces_list)$/.test(bare)) {
     return "a limit, and then the continue token of the last page; or a labelSelector or fieldSelector";
