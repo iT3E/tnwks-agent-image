@@ -262,7 +262,7 @@ name no channel, sender, chat ID or session key, and no text of an answer:
 `marked a session after an answer`, and `replaced an answer without the fixed
 shape`.
 
-The hooks are the product's own (OpenClaw `2026.11.12`):
+The hooks are the product's own (OpenClaw `2026.11.13`):
 `before_tool_call` with `requireApproval` and `allowedDecisions`, and
 `tool_result_persist`, which rewrites a tool result before the product
 stores it (`docs/plugins/hooks/tool-policy.md`,
