@@ -775,6 +775,80 @@ def rows_card_while_others_write(work, s):
     record(row, not before and (ran or failed_closed), f"ran before the yes {before}; {outcome}")
 
 
+# The result cap (plugins/host-approval/cap.js; effort 0007 in tnwks-coe,
+# WS8). A long read of the host keeps its start and its end and one cut
+# note, in the next model request of the same run and in the stored
+# transcript; a short read is as it was.
+CAP_CHARS = 2000
+LONG_READ = "seq -f lab-line-%g 1 3000"  # about 39,000 characters
+
+
+def stored_transcripts():
+    """The text of the stored transcripts of the main agent. At this
+    release the product keeps them in SQLite (the table transcript_events of
+    each openclaw-agent.sqlite under the state directory, a large event as
+    zstd); node of the product reads them, read only."""
+    script = (
+        "const fs=require('fs'),path=require('path'),zlib=require('zlib');"
+        "const {DatabaseSync}=require('node:sqlite');"
+        "const walk=(d)=>fs.readdirSync(d,{withFileTypes:true}).flatMap((e)=>e.isDirectory()?walk(path.join(d,e.name)):"
+        "e.name==='openclaw-agent.sqlite'?[path.join(d,e.name)]:[]);"
+        "let out='';"
+        "for(const f of walk('/home/node/data/state')){const db=new DatabaseSync(f,{readOnly:true});"
+        "try{for(const r of db.prepare('SELECT event_json, event_zstd FROM transcript_events').all())"
+        "out+=(r.event_json??zlib.zstdDecompressSync(r.event_zstd).toString('utf8'))+'\\n';}"
+        "catch(e){}finally{db.close();}}"
+        "process.stdout.write(out);"
+    )
+    return sh("docker", "exec", name("agent"), "node", "-e", script, check=False)
+
+
+def request_after(work, n):
+    """The size entry of the model request that carried the result of the
+    tool call of nonce n."""
+    log = model_log(work)
+    idx = next((i for i, e in enumerate(log) if (e.get("plan") or {}).get("nonce") == n), None)
+    if idx is None:
+        return None
+    for e in log[idx + 1:]:
+        if str((e.get("plan") or {}).get("text", "")).startswith("RESULT"):
+            return e.get("results")
+    return None
+
+
+def rows_result_cap(work, s):
+    def capped(c):
+        cfg = c["plugins"]["entries"]["host-approval"]["config"]
+        cfg["readList"] = cfg["readList"] + [LONG_READ]
+        cfg["resultCaps"] = {"main": {"maxChars": CAP_CHARS, "tools": ["host__read-command"]}}
+
+    render(work, s, capped)
+    log = start_agent(work, s)
+    loaded = "host-approval: loaded" in log and "refusing each tool call" not in log
+    record("the result cap: the plugin loads with resultCaps", loaded, "loaded" if loaded else "no load line")
+    n = nonce()
+    chat_msg(APPROVER, call_text(n, "host__read-command", {"profile": "agent", "command": LONG_READ}))
+    wait(lambda: result_of(work, n), 60)
+    req = wait(lambda: request_after(work, n), 30) or {}
+    record("the result cap: the next model request of the run carries the cut result, with one note",
+           req.get("cut_notes") == 1 and 0 < req.get("chars", 0) < CAP_CHARS + 1000,
+           f"result {req.get('chars')} characters, cut notes {req.get('cut_notes')}, limit {CAP_CHARS}")
+    stored = wait(lambda: (lambda t: t if "lab-line-3000" in t else "")(stored_transcripts()), 30) or ""
+    start = bool(re.search(r"lab-line-1(?!\d)", stored))
+    record("the result cap: the stored transcript holds the cut result, not the middle",
+           "The approval plugin cut this result" in stored and start
+           and "lab-line-3000" in stored and "lab-line-1500" not in stored,
+           f"cut note {'The approval plugin cut this result' in stored}, start {start}, "
+           f"end {'lab-line-3000' in stored}, middle {'lab-line-1500' in stored}")
+    n = nonce()
+    chat_msg(APPROVER, call_text(n, "host__read-command", {"profile": "agent", "command": "cat /etc/lab-motd"}))
+    res = wait(lambda: result_of(work, n), 60)
+    req = wait(lambda: request_after(work, n), 30) or {}
+    record("the result cap: a result under the limit is as it was",
+           req.get("cut_notes") == 0 and "lab host ok" in str(res),
+           f"result {req.get('chars')} characters, cut notes {req.get('cut_notes')}")
+
+
 # The Control UI path of the main agent (task 6.52): the gateway in the
 # trusted proxy form of ops, behind a fake ingress that sets the one
 # signed-in user, and a browser device of the Control UI.
@@ -919,9 +993,9 @@ def rows_control_ui(work, s):
 # a row that could not be tested (but the heartbeat row, which a release
 # with no heartbeat can not test) fails the check. The count is of the rows
 # before the row of check_complete, so a full run prints one more row.
-EXPECTED_ROWS = 37
+EXPECTED_ROWS = 41
 SKIP_FLAGS = ("UC_ONLY_VARIANTS", "UC_SKIP_VARIANTS", "UC_SKIP_GROUP_COMMANDS", "UC_SKIP_OTHERS_WRITE",
-              "UC_SKIP_CONTROL_UI")
+              "UC_SKIP_RESULT_CAP", "UC_SKIP_CONTROL_UI")
 
 
 def check_complete():
@@ -954,6 +1028,8 @@ def main():
             rows_group_commands(work, s)
         if ENV.get("UC_SKIP_OTHERS_WRITE") != "1":
             rows_card_while_others_write(work, s)
+        if ENV.get("UC_SKIP_RESULT_CAP") != "1":
+            rows_result_cap(work, s)
         if ENV.get("UC_SKIP_CONTROL_UI") != "1":
             rows_control_ui(work, s)
     except Exception as err:  # a fault of the check itself is a failure

@@ -24,6 +24,7 @@
 // Each ask offers `allow-once` and `deny` only. Any fault of config or of
 // the hook refuses the call.
 
+import { parseResultCaps } from "./cap.js";
 import { PLUGIN_ID, cardText } from "./lib.js";
 
 export const HOUSEHOLD_MODE = "household";
@@ -39,7 +40,7 @@ export const SHAPE_NOTE =
   '(one JSON object with "answer", "kind" and "sources").';
 
 const CONFIG_KEYS = new Set([
-  "mode", "writeTools", "writeSessions", "answerAgents", "askTools", "alwaysAskTools", "timeoutMs",
+  "mode", "writeTools", "writeSessions", "answerAgents", "askTools", "alwaysAskTools", "timeoutMs", "resultCaps",
 ]);
 
 // A session key of the product: agent:<agent id>:<rest>.
@@ -127,11 +128,14 @@ export function parseHouseholdConfig(raw) {
   if (!Number.isInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > MAX_TIMEOUT_MS) {
     errors.push(`timeoutMs: an integer from 1 to ${MAX_TIMEOUT_MS}`);
   }
+  const resultCaps = parseResultCaps(raw.resultCaps);
+  if (!resultCaps.ok) errors.push(...resultCaps.errors);
   if (errors.length) return { ok: false, errors };
   return {
     ok: true,
     config: Object.freeze({
       mode: HOUSEHOLD_MODE,
+      resultCaps: resultCaps.caps,
       writeTools: new Set(writeTools),
       writeSessions: sessions,
       answerAgents: new Set(answerAgents),

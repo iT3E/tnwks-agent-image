@@ -6,8 +6,9 @@ No real model call. The reply is scripted by the last user message:
   anything else                       the reply is the text "lab ok"
 
 After a tool result, the reply is the text "RESULT <first 400 characters>".
-Every request is logged to /log/model.jsonl (the tool names and the text of
-the last message only).
+Every request is logged to /log/model.jsonl (the tool names, the text of
+the last message, and the size of the new tool results with the count of
+cut notes of the result cap in them).
 """
 
 import json
@@ -16,6 +17,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+CUT_MARK = "[The approval plugin cut this result"
 CALL_RE = re.compile(r"CALL\s+(\d{10,})\s+(\S+)\s+(\{[^\n]*?\})(?=\s*$|\\n|\")", re.M)
 DONE = set()
 
@@ -31,6 +33,16 @@ def text_of(content):
             c = block.get("content")
             out.append(text_of(c) if isinstance(c, list) else str(c))
     return "\n".join(out)
+
+
+def new_results(body):
+    """The tool results after the last assistant message: their size in
+    characters, and how many cut notes of the result cap they hold."""
+    msgs = body.get("messages") or []
+    last_asst = max((i for i, m in enumerate(msgs) if m.get("role") == "assistant"), default=-1)
+    text = text_of([b for m in msgs[last_asst + 1:] if isinstance(m.get("content"), list)
+                    for b in m["content"] if b.get("type") == "tool_result"])
+    return {"chars": len(text), "cut_notes": text.count(CUT_MARK)}
 
 
 def plan(body):
@@ -91,7 +103,7 @@ class Handler(BaseHTTPRequestHandler):
         if body.get("messages"):
             with open("/log/last-request.json", "w") as f:
                 json.dump(body, f)
-        log({"t": time.time(), "path": self.path, "tools": tools, "plan": p,
+        log({"t": time.time(), "path": self.path, "tools": tools, "plan": p, "results": new_results(body),
              "last": text_of((body.get("messages") or [{}])[-1].get("content"))[-300:]})
         mid = "msg_" + uuid.uuid4().hex[:16]
         model = body.get("model", "lab-model")
