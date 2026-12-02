@@ -136,7 +136,8 @@ not a listed read, and refuses each host call of anyone else (Design Doc of
 effort 0003 in tnwks-coe, section 4.2.6). A tool of `promptTools` (a
 browser tool that can send a form) asks too, with the same requester check
 as the host calls: it runs only in a turn of the approver on his channel,
-and a turn of the web UI, of a group or of a job is refused before a card.
+and a turn of the web UI, of a group or of a job is refused before a card
+(but a web turn of the approver, "The web approver").
 The code and its unit tests are
 in [`plugins/host-approval`](plugins/host-approval). The `host-approval`
 stage of the Dockerfile runs the unit tests with the node of the product,
@@ -162,9 +163,14 @@ key. Until the check ends, and while a name does not resolve (DNS not ready
 at the start of the pod), it refuses each tool call; it tries again after
 2, 5, 10 and then each 30 seconds, and loads when the check passes.
 
-Its log lines name no channel, sender, chat ID or session key: `loaded,
-<n> read lines`, `refusing each tool call: <errors>`, and `refused <tool>
-(<reason>)`.
+Its log lines name no channel, sender, chat ID, device ID or session key:
+`loaded, <n> read lines` (with `, with a web approver` when a key of the web
+approver is set), `refusing each tool call: <errors>`, `refused <tool>
+(<reason>)`, and two shape lines: `shape of the stopped turn: <shape>` after
+a refusal of the requester check, and `no host server connection for the
+turn: <shape>`. A shape holds key names, the channel name, the trigger and
+booleans only (`hasSenderId`, `hasDeviceId`, and on the hook line
+`hasRequesterDeviceId`), never the value of an ID.
 
 The update check ([`tests/host-approval-check`](tests/host-approval-check))
 starts the image with fakes of the chat API, the model and an IRC server,
@@ -181,6 +187,45 @@ direct chat of the approver is not on the device, before and after his no
 there. No host write runs.
 `bin/image-test` runs it in CI under the Build check, and on a workstation
 with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes.
+
+### The web approver
+
+Two optional keys of the host mode let the approver ask from the web UI
+(the Control UI). The plugin maps a web turn (channel `webchat`) of the
+approver to a turn of the approver on his channel, and then runs the
+requester check unchanged. With neither key, each web turn is refused
+before a card. The code is in [`index.js`](plugins/host-approval/index.js),
+and its unit tests are in
+[`test/web-approver.test.js`](plugins/host-approval/test/web-approver.test.js)
+and [`test/web-device.test.js`](plugins/host-approval/test/web-device.test.js).
+
+| Key | What it holds |
+| --- | --- |
+| `webApproverId` | The Gateway profile ID of the approver in the web UI (letters, digits, `.`, `_` and `-`). A web turn whose `requester.senderId` is that ID, bare or as `webchat:<ID>`, is a turn of the approver |
+| `webApproverDeviceIds` | At most 8 IDs of the paired devices of the approver, each with no space. A web turn whose `requester.deviceId` is one of them is a turn of the approver. The product sets it from OpenClaw `2026.12.1`: the paired device that the Gateway verified for the connection of the turn, and none when another device or a source with no device steers the run (`docs/plugins/hooks/tool-policy.md`, "Device-aware policy"). Only `requester.deviceId` counts: never `approvalReviewerDeviceId`, a `deviceId` outside the requester, a tool argument or a client name |
+
+- **Where the card goes.** The plugin checks the product config at its
+  load. `approvals.plugin.targets` must be the approver only, in his direct
+  chat, and `approvals.plugin.mode` must be `"targets"`. With a
+  `webApproverDeviceIds` list that is not empty, the mode may also be
+  `"both"`, so that the card shows in the session that asked too (the
+  Control UI session of his device); the targets rule is the same. The
+  mode `"session"` is always refused.
+- **Fail closed.** A turn with no requester, a web turn of another sender
+  or device or with no device, and a listed device on another channel are
+  refused before a card. The reason in brackets names the case, with no
+  ID: `the turn has no requester`, `a web UI sender that is not
+  webApproverId`, `a web device that is not in webApproverDeviceIds`, `a
+  web turn with no verified device`, or `a web UI turn, and webApproverId
+  is not set`.
+- **The limits at OpenClaw `2026.12.1`**, by its source (a live shape test
+  decides). The hook of a bundle MCP tool (`host__*`, `github_ask__*`) gets
+  a context with `approvalReviewerDeviceId` and `channelId` and no
+  requester (`attempt-tool-prepare.ts`), so such a call on a web turn is
+  still refused before a card. And `mcp-connection-resolver.ts` gives no
+  connection for a turn with no `requesterSenderId` and passes no device,
+  so a web turn gets no host tools: they stay on the channel of the
+  approver. The resolver maps a web turn by `webApproverId` only.
 
 ### The household mode
 
@@ -262,7 +307,7 @@ name no channel, sender, chat ID or session key, and no text of an answer:
 `marked a session after an answer`, and `replaced an answer without the fixed
 shape`.
 
-The hooks are the product's own (OpenClaw `2026.11.13`):
+The hooks are the product's own (OpenClaw `2026.12.1`):
 `before_tool_call` with `requireApproval` and `allowedDecisions`, and
 `tool_result_persist`, which rewrites a tool result before the product
 stores it (`docs/plugins/hooks/tool-policy.md`,

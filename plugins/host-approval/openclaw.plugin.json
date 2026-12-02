@@ -90,6 +90,16 @@
       "webApproverId": {
         "type": "string"
       },
+      "webApproverDeviceIds": {
+        "type": "array",
+        "maxItems": 8,
+        "items": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "pattern": "^\\S{1,256}$"
+        }
+      },
       "timeoutMs": {
         "type": "integer",
         "minimum": 1,

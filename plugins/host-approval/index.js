@@ -48,52 +48,88 @@ const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUS
 // as a turn of the approver, and the requester check of lib.js runs on it
 // unchanged. Nothing else changes:
 //
-// - The card still goes to the approver on his channel only
-//   (approvals.plugin.targets, which checkProductConfig checks), and the
-//   product drops an answer from another channel (commands.ownerAllowFrom,
-//   D137). So a web turn of the approver can ask, and only his answer on
-//   his channel lets the call run.
+// - The card still goes to the approver on his channel
+//   (approvals.plugin.targets, the approver only, which checkProductConfig
+//   checks), and the product drops an answer from another channel
+//   (commands.ownerAllowFrom, D137). With webApproverDeviceIds set, the
+//   product config may also show the card in the session that asked
+//   (approvals.plugin.mode "both"); the targets stay the same.
 // - Only a requester that the product gives counts. A web turn with no
 //   requester, and a conversation ID (channelId) or a session key, never do:
 //   the hook fails closed, as before.
 // - The match is on the whole ID, bare or with the prefix of the web
 //   channel. The same ID on another channel is another sender.
 //
-// OpenClaw 2026.11.13 gives no such requester (see "The shape of a stopped
-// turn" below), so there webApproverId matches nothing, and each web turn
-// stays refused.
+// At OpenClaw 2026.11.13 a web turn has no requester with a sender ID (see
+// "The shape of a stopped turn" below), so there webApproverId matches
+// nothing. The shape line of a live web turn shows what 2026.12.1 gives.
 //
-// lib.js stays as it is: index.js takes the key out of the config before
+// The paired devices of the approver (`webApproverDeviceIds`): from
+// OpenClaw 2026.12.1 the requester of a turn can carry `deviceId`, the
+// paired device that the Gateway verified for the connection of the turn
+// (docs/plugins/hooks/tool-policy.md, "Device-aware policy"). The product
+// drops it when another device, or a source with no device, steers the
+// run. A web turn whose requester.deviceId is one of the list counts as a
+// turn of the approver, as a matching webApproverId does. Only
+// requester.deviceId counts: never ctx.approvalReviewerDeviceId,
+// ctx.deviceId, a tool parameter or a client name. A web turn with no
+// device, or another device, fails closed as before.
+//
+// Two limits at 2026.12.1, by its source (a live shape test decides):
+//
+// - The hook context of a bundle MCP tool (host__*, github_ask__*) comes
+//   from attempt-tool-prepare.ts, with approvalReviewerDeviceId and
+//   channelId and no requester. So such a call on a web turn has no
+//   requester.deviceId, and stays refused before a card.
+// - mcp-connection-resolver.ts still returns an empty map for a turn with
+//   no requesterSenderId, and gives a resolver no device. So the host tools
+//   stay on the channel of the approver; webConnection maps by
+//   webApproverId only.
+//
+// lib.js stays as it is: index.js takes the keys out of the config before
 // lib.js reads it, and maps the turn before lib.js decides.
 export const WEB_CHANNEL = "webchat";
 const WEB_KEY = "webApproverId";
 const WEB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+const DEVICE_KEY = "webApproverDeviceIds";
+export const MAX_DEVICES = 8;
+const DEVICE_ID = /^\S{1,256}$/;
 
-// Returns { rest, id, errors }: the config without the key, the ID or
-// undefined, and the errors of the key.
+// Returns { rest, id, devices, errors }: the config without the keys, the
+// ID or undefined, the device IDs (a frozen list, empty when not set), and
+// the errors of the keys.
 export function splitWebApprover(raw) {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, WEB_KEY)) {
-    return { rest: raw, id: undefined, errors: [] };
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
+      (!Object.hasOwn(raw, WEB_KEY) && !Object.hasOwn(raw, DEVICE_KEY))) {
+    return { rest: raw, id: undefined, devices: Object.freeze([]), errors: [] };
   }
-  const { [WEB_KEY]: id, ...rest } = raw;
-  if (typeof id !== "string" || !WEB_ID.test(id)) {
-    return {
-      rest, id: undefined,
-      errors: [`${WEB_KEY}: the Gateway profile ID of the approver in the web UI (letters, digits, ".", "_" and "-")`],
-    };
+  const { [WEB_KEY]: id, [DEVICE_KEY]: devices, ...rest } = raw;
+  const errors = [];
+  if (Object.hasOwn(raw, WEB_KEY) && (typeof id !== "string" || !WEB_ID.test(id))) {
+    errors.push(`${WEB_KEY}: the Gateway profile ID of the approver in the web UI (letters, digits, ".", "_" and "-")`);
   }
-  return { rest, id, errors: [] };
+  if (Object.hasOwn(raw, DEVICE_KEY) && (!Array.isArray(devices) || devices.length > MAX_DEVICES ||
+      !devices.every((d) => typeof d === "string" && DEVICE_ID.test(d)))) {
+    errors.push(`${DEVICE_KEY}: a list of at most ${MAX_DEVICES} paired device IDs of the approver (no empty ID, no space)`);
+  }
+  if (errors.length) return { rest, id: undefined, devices: Object.freeze([]), errors };
+  return { rest, id, devices: Object.freeze([...(devices ?? [])]), errors: [] };
 }
 
 const isWebId = (id, senderId) => typeof senderId === "string" && (senderId === id || senderId === `${WEB_CHANNEL}:${id}`);
+const isListedDevice = (devices, deviceId) =>
+  Array.isArray(devices) && typeof deviceId === "string" && deviceId !== "" && devices.includes(deviceId);
 
 // The hook context of a web turn of the approver, as the context of a turn
-// of the approver on his channel. Any other context is returned as it is.
-export function webTurn(id, config, ctx) {
-  if (!id || !config) return ctx;
+// of the approver on his channel: by webApproverId (the sender ID) or by
+// webApproverDeviceIds (requester.deviceId only). Any other context is
+// returned as it is.
+export function webTurn(id, config, ctx, devices = []) {
+  if ((!id && !devices?.length) || !config) return ctx;
   const requester = ctx?.requester;
   if (!requester || typeof requester !== "object") return ctx;
-  if (requester.channel !== WEB_CHANNEL || !isWebId(id, requester.senderId)) return ctx;
+  if (requester.channel !== WEB_CHANNEL) return ctx;
+  if (!(id && isWebId(id, requester.senderId)) && !isListedDevice(devices, requester.deviceId)) return ctx;
   return { ...ctx, requester: { ...requester, channel: config.approvalChannel, senderId: config.approverId } };
 }
 
@@ -109,7 +145,7 @@ export function webConnection(id, config, ctx) {
 // tool call", and a reason in brackets names the case of the turn.
 const REQUESTER_REFUSAL = /^(host-approval: )a browser form call( is for the approver on his channel only)$/;
 const REQUESTER_REFUSAL_ANY = / is for the approver on his channel only$/;
-export function explainRefusal(decision, toolName, ctx, id) {
+export function explainRefusal(decision, toolName, ctx, id, devices = []) {
   if (!decision?.block || typeof decision.blockReason !== "string") return decision;
   if (!REQUESTER_REFUSAL_ANY.test(decision.blockReason)) return decision;
   let reason = decision.blockReason;
@@ -119,7 +155,14 @@ export function explainRefusal(decision, toolName, ctx, id) {
   const requester = ctx?.requester;
   let why;
   if (!requester || typeof requester !== "object") why = "the turn has no requester";
-  else if (requester.channel === WEB_CHANNEL) why = id ? "a web UI sender that is not webApproverId" : "a web UI turn, and webApproverId is not set";
+  else if (requester.channel === WEB_CHANNEL) {
+    const cases = [];
+    if (id) cases.push("a web UI sender that is not webApproverId");
+    if (devices?.length) {
+      cases.push(hasText(requester.deviceId) ? "a web device that is not in webApproverDeviceIds" : "a web turn with no verified device");
+    }
+    why = cases.length ? cases.join(", and ") : "a web UI turn, and webApproverId is not set";
+  }
   return { ...decision, blockReason: why ? `${reason} (${why})` : reason };
 }
 
@@ -129,14 +172,20 @@ export function explainRefusal(decision, toolName, ctx, id) {
 // the ask tools such as github_ask__*) no requester and no trigger: the
 // embedded runner wraps those tools with its own hook context. And it calls
 // the resolver of the host server only with a sender ID, which a turn of
-// the Control UI does not have. So webApproverId can not match yet.
+// the Control UI does not have. So webApproverId can not match there. By
+// the source of 2026.12.1 both are the same (see "Two limits" above); the
+// requester of a core tool can carry deviceId, which webApproverDeviceIds
+// maps.
 //
-// To see what a later version gives, a call that the requester check stops,
-// and a resolve with no connection, log the shape of the context: the names
-// of its keys and of the keys of its requester, the channel name, the
-// trigger, and whether a sender ID or a device ID is there. Never the value
-// of an ID, of a conversation ID (channelId) or of a session key. A channel
-// name or a trigger that is not a plain lowercase name logs as "other".
+// To see what a version gives, a call that the requester check stops, and
+// a resolve with no connection, log the shape of the context: the names of
+// its keys and of the keys of its requester, the channel name, the trigger,
+// whether a sender ID or a device ID is there (hasDeviceId: anywhere in
+// the context), and whether the requester has a device ID
+// (hasRequesterDeviceId, the only one that maps a turn). Never the value of
+// an ID, of a device ID, of a conversation ID (channelId) or of a session
+// key. A channel name or a trigger that is not a plain lowercase name logs
+// as "other".
 const KEY_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
 const NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 const MAX_KEYS = 40;
@@ -161,6 +210,7 @@ export function hookShape(ctx) {
     `trigger=${nameOf(c.trigger)}`,
     `hasSenderId=${hasText(requester?.senderId)}`,
     `hasDeviceId=${hasText(requester?.deviceId) || hasText(c.deviceId) || hasText(c.approvalReviewerDeviceId)}`,
+    `hasRequesterDeviceId=${hasText(requester?.deviceId)}`,
   ].join(" ");
 }
 
@@ -218,6 +268,9 @@ const configSchema = {
       approverId: { type: "string" },
       approvalChannel: { type: "string" },
       webApproverId: { type: "string" },
+      webApproverDeviceIds: {
+        type: "array", maxItems: MAX_DEVICES, items: { type: "string", minLength: 1, maxLength: 256, pattern: DEVICE_ID.source },
+      },
       timeoutMs: { type: "integer", minimum: 1, maximum: 600000 },
       mcpUrl: { type: "string" },
       mcpKeyEnv: { type: "string" },
@@ -243,7 +296,10 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       if (!parsed.ok) {
         state = { errors: parsed.errors };
       } else {
-        const productErrors = checkProductConfig(api.config, parsed.config, process.env);
+        // Plugin cards in the session that asked too (approvals.plugin.mode
+        // "both") only with a paired device of the approver to ask from.
+        const productErrors = checkProductConfig(api.config, parsed.config, process.env,
+          { allowBoth: web.devices.length > 0 });
         state = productErrors.length ? { errors: productErrors } : { pending: true };
       }
       if (state.errors) api.logger?.error?.(`${PLUGIN_ID}: refusing each tool call: ${state.errors.join("; ")}`);
@@ -255,7 +311,7 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         const errors = await checkServerRoutes(api.config?.mcp?.servers, parsed.config, lookup);
         if (errors.length === 0) {
           state = { config: parsed.config };
-          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines${web.id ? ", with a web approver" : ""}`);
+          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines${web.id || web.devices.length ? ", with a web approver" : ""}`);
           return;
         }
         state = { errors };
@@ -274,7 +330,8 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       api.on("before_tool_call", (event, ctx) => {
         let decision;
         try {
-          decision = explainRefusal(safeDecide(state, event, webTurn(web.id, state.config, ctx)), event?.toolName, ctx, web.id);
+          decision = explainRefusal(safeDecide(state, event, webTurn(web.id, state.config, ctx, web.devices)), event?.toolName, ctx,
+            web.id, web.devices);
         } catch (err) {
           decision = { block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` };
         }

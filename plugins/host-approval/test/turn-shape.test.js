@@ -66,6 +66,14 @@ const write = { toolName: "host__run-command", params: { command: "id", profile:
 const form = { toolName: "browser__browser_fill_form", params: { fields: [] } };
 const ask = { toolName: "github_ask__create_branch", params: { owner: "o", repo: "r", branch: "b" } };
 
+// The tests named "2026.11.13 shape" document the hook context as the lab
+// saw it at OpenClaw 2026.11.13. The image is at 2026.12.1 now. By its
+// source, attempt-tool-prepare.ts still builds the hook context of the
+// bundle MCP tools with no requester (it adds approvalReviewerDeviceId and
+// channelId), and the requester of a core tool may carry deviceId, which
+// webApproverDeviceIds maps (test/web-device.test.js). A live shape test
+// decides what 2026.12.1 gives.
+
 // The hook context of an MCP tool (host__*, github_ask__*) at OpenClaw
 // 2026.11.13, listed or called through dispatch_action, on any channel: the
 // embedded runner wraps the bundle MCP tools with the hook context of
@@ -86,7 +94,7 @@ const coreWebCtx = (toolName, requester = { channel: WEB_CHANNEL, senderIsOwner:
   requester, trigger: "user",
 });
 
-test("2026.11.13: an MCP tool on a web UI turn has no requester, is refused before a card, and the shape says so", async () => {
+test("2026.11.13 shape: an MCP tool on a web UI turn has no requester, is refused before a card, and the shape says so", async () => {
   const { hook, lines } = await load();
   for (const channelId of [undefined, WEB_CHANNEL, CONVERSATION, `${WEB_CHANNEL}:${WEB}`]) {
     for (const event of [ask, write]) {
@@ -98,7 +106,7 @@ test("2026.11.13: an MCP tool on a web UI turn has no requester, is refused befo
   }
   const shapes = lines.filter((l) => l.startsWith(HOOK_SHAPE)).map((l) => l.slice(HOOK_SHAPE.length));
   assert.equal(shapes.length, 8);
-  const tail = "requesterKeys=absent channel=none trigger=none hasSenderId=false hasDeviceId=false";
+  const tail = "requesterKeys=absent channel=none trigger=none hasSenderId=false hasDeviceId=false hasRequesterDeviceId=false";
   assert.deepEqual(shapes.slice(0, 2), Array(2).fill(`ctxKeys=agentId,runId,sessionId,sessionKey,toolCallId,toolName,trace ${tail}`));
   for (const shape of shapes.slice(2)) {
     assert.equal(shape, `ctxKeys=agentId,channelId,runId,sessionId,sessionKey,toolCallId,toolName,trace ${tail}`);
@@ -106,7 +114,7 @@ test("2026.11.13: an MCP tool on a web UI turn has no requester, is refused befo
   assertNoIds(lines);
 });
 
-test("2026.11.13: the same MCP context in the direct chat of the approver asks, by the channelId rule of lib.js", async () => {
+test("2026.11.13 shape: the same MCP context in the direct chat of the approver asks, by the channelId rule of lib.js", async () => {
   const { hook, lines } = await load();
   assert.ok(hook(write, mcpCtx(write.toolName, `telegram:${APPROVER}`))?.requireApproval);
   assert.ok(hook(ask, mcpCtx(ask.toolName, `telegram:${APPROVER}`))?.requireApproval);
@@ -114,7 +122,7 @@ test("2026.11.13: the same MCP context in the direct chat of the approver asks, 
   assert.equal(lines.filter((l) => l.startsWith(HOOK_SHAPE)).length, 0);
 });
 
-test("2026.11.13: a core tool on a web UI turn has a requester with no sender ID; senderIsOwner or a device ID never counts", async () => {
+test("2026.11.13 shape: a core tool on a web UI turn has a requester with no sender ID; with no webApproverDeviceIds, senderIsOwner or a device ID never counts", async () => {
   const { hook, lines } = await load();
   const r = hook(form, coreWebCtx(form.toolName));
   assert.equal(r?.block, true);
@@ -135,8 +143,8 @@ test("2026.11.13: a core tool on a web UI turn has a requester with no sender ID
   }
   const shapes = lines.filter((l) => l.startsWith(HOOK_SHAPE)).map((l) => l.slice(HOOK_SHAPE.length));
   const keys = "ctxKeys=agentId,requester,runId,sessionId,sessionKey,toolCallId,toolName,trigger";
-  assert.equal(shapes[0], `${keys} requesterKeys=channel,senderIsOwner channel=webchat trigger=user hasSenderId=false hasDeviceId=false`);
-  assert.ok(shapes.includes(`${keys} requesterKeys=channel,deviceId,senderIsOwner channel=webchat trigger=user hasSenderId=false hasDeviceId=true`));
+  assert.equal(shapes[0], `${keys} requesterKeys=channel,senderIsOwner channel=webchat trigger=user hasSenderId=false hasDeviceId=false hasRequesterDeviceId=false`);
+  assert.ok(shapes.includes(`${keys} requesterKeys=channel,deviceId,senderIsOwner channel=webchat trigger=user hasSenderId=false hasDeviceId=true hasRequesterDeviceId=true`));
   assertNoIds(lines);
 });
 
@@ -179,20 +187,25 @@ test("a call that the requester check does not stop logs no shape", async () => 
 });
 
 test("hookShape and resolveShape: names and booleans only", () => {
-  const none = "requesterKeys=absent channel=none trigger=none hasSenderId=false hasDeviceId=false";
+  const none = "requesterKeys=absent channel=none trigger=none hasSenderId=false hasDeviceId=false hasRequesterDeviceId=false";
   assert.equal(hookShape(undefined), `ctxKeys=- ${none}`);
   assert.equal(hookShape([]), `ctxKeys=- ${none}`);
   assert.equal(hookShape({ requester: "x" }), `ctxKeys=requester ${none}`);
   assert.equal(hookShape({ requester: {} }),
-    "ctxKeys=requester requesterKeys=- channel=none trigger=none hasSenderId=false hasDeviceId=false");
+    "ctxKeys=requester requesterKeys=- channel=none trigger=none hasSenderId=false hasDeviceId=false hasRequesterDeviceId=false");
   // A channel or a trigger that is not a plain name, and a key that is not
   // a plain name, never show.
   const odd = hookShape({ requester: { channel: `webchat:${WEB}`, senderId: " " }, trigger: OTHER,
     [`k ${WEB}`]: 1, [WEB]: 1 });
   assert.equal(odd, "ctxKeys=requester,trigger requesterKeys=channel,senderId channel=other trigger=other " +
-    "hasSenderId=false hasDeviceId=false");
-  assert.match(hookShape({ approvalReviewerDeviceId: DEVICE }), /hasDeviceId=true$/);
-  assert.match(hookShape({ requester: { senderId: WEB } }), /hasSenderId=true hasDeviceId=false$/);
+    "hasSenderId=false hasDeviceId=false hasRequesterDeviceId=false");
+  // A device ID outside the requester is a device ID, but not the
+  // requester's: only requester.deviceId maps a web turn.
+  assert.match(hookShape({ approvalReviewerDeviceId: DEVICE }), /hasDeviceId=true hasRequesterDeviceId=false$/);
+  assert.match(hookShape({ deviceId: DEVICE }), /hasDeviceId=true hasRequesterDeviceId=false$/);
+  assert.match(hookShape({ requester: { deviceId: DEVICE } }), /hasDeviceId=true hasRequesterDeviceId=true$/);
+  assert.match(hookShape({ requester: { deviceId: " " } }), /hasDeviceId=false hasRequesterDeviceId=false$/);
+  assert.match(hookShape({ requester: { senderId: WEB } }), /hasSenderId=true hasDeviceId=false hasRequesterDeviceId=false$/);
   // At most 40 key names.
   const many = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${String(i).padStart(2, "0")}`, i]));
   const shape = hookShape(many);

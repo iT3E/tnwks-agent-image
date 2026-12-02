@@ -11,7 +11,7 @@
 # digest together. A patch release merges when CI is green; a new monthly line
 # waits for the owner. Until milestone M4 of effort 0007 in tnwks-coe, each
 # update waits for an approval on the Renovate Dashboard (.github/renovate.json5).
-FROM ghcr.io/openclaw/openclaw:2026.11.13@sha256:b32d439d8814f1390e47aaa2cdae93c1afc1d3f2ccaa6638a3fc852babf635b2 AS product
+FROM ghcr.io/openclaw/openclaw:2026.12.1@sha256:0085050fc72d6c4388e1369d189e849a2bce66390134cdd7ddf5568ddda27541 AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
 # the trusted runtime of a sandbox, and its binary reports the release. The
