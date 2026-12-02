@@ -1,3 +1,0 @@
-kind: Added
-body: 'host-approval: log the shape of a turn that the requester check stops (ctx and requester key names, channel, trigger, hasSenderId/hasDeviceId), and of a turn that gets no host server connection. Key names and booleans only, never an ID value. Decisions are unchanged.'
-time: 2026-12-02T05:10:00.000000000Z

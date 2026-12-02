@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.12.0 - 2026-12-02
+
+### Added
+
+* host-approval: log the shape of a turn that the requester check stops (ctx and requester key names, channel, trigger, hasSenderId/hasDeviceId), and of a turn that gets no host server connection. Key names and booleans only, never an ID value. Decisions are unchanged.
+
 ## v0.11.0 - 2026-12-02
 
 ### Added
