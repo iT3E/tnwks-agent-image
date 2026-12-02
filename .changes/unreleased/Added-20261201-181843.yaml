@@ -1,0 +1,3 @@
+kind: Added
+body: 'host-approval: an optional host-mode key webApproverId (a Gateway profile ID) counts a web UI turn whose requester is that profile as a turn of the approver, so ask tools and host tools can ask from the web UI. Approval cards still go to Telegram only, and answers are still taken there only. Unset changes nothing. A refusal of the requester check now says why (no requester, a web UI sender that is not webApproverId, or webApproverId not set).'
+time: 2026-12-01T18:18:43.848031491-08:00

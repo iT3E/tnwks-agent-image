@@ -7,7 +7,8 @@
 //   after an answer (`before_tool_call` and `tool_result_persist`). The logic
 //   is in household.js.
 //
-// This file connects them to the product.
+// This file connects them to the product, and holds the web approver of the
+// host mode (below).
 import { lookup as dnsLookup } from "node:dns/promises";
 import {
   MCP_SERVER_NAME, PLUGIN_ID, checkProductConfig, checkServerRoutes, parseConfig, resolveConnection, safeDecide,
@@ -38,9 +39,95 @@ const RESULT_CAPS_SCHEMA = {
 
 const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUSEHOLD_MODE;
 
+// ---- The web approver (host mode) ----
+//
+// lib.js knows one approver: one ID on one channel (approvalChannel, his
+// direct chat), and refuses each turn of the web UI before a card (D188).
+// With `webApproverId` set (the Gateway profile ID of the approver in the
+// web UI), a turn whose requester is that ID on the web UI channel counts
+// as a turn of the approver, and the requester check of lib.js runs on it
+// unchanged. Nothing else changes:
+//
+// - The card still goes to the approver on his channel only
+//   (approvals.plugin.targets, which checkProductConfig checks), and the
+//   product drops an answer from another channel (commands.ownerAllowFrom,
+//   D137). So a web turn of the approver can ask, and only his answer on
+//   his channel lets the call run.
+// - Only a requester that the product gives counts. A web turn with no
+//   requester, and a conversation ID (channelId) or a session key, never do:
+//   the hook fails closed, as before.
+// - The match is on the whole ID, bare or with the prefix of the web
+//   channel. The same ID on another channel is another sender.
+//
+// lib.js stays as it is: index.js takes the key out of the config before
+// lib.js reads it, and maps the turn before lib.js decides.
+export const WEB_CHANNEL = "webchat";
+const WEB_KEY = "webApproverId";
+const WEB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
+
+// Returns { rest, id, errors }: the config without the key, the ID or
+// undefined, and the errors of the key.
+export function splitWebApprover(raw) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Object.hasOwn(raw, WEB_KEY)) {
+    return { rest: raw, id: undefined, errors: [] };
+  }
+  const { [WEB_KEY]: id, ...rest } = raw;
+  if (typeof id !== "string" || !WEB_ID.test(id)) {
+    return {
+      rest, id: undefined,
+      errors: [`${WEB_KEY}: the Gateway profile ID of the approver in the web UI (letters, digits, ".", "_" and "-")`],
+    };
+  }
+  return { rest, id, errors: [] };
+}
+
+const isWebId = (id, senderId) => typeof senderId === "string" && (senderId === id || senderId === `${WEB_CHANNEL}:${id}`);
+
+// The hook context of a web turn of the approver, as the context of a turn
+// of the approver on his channel. Any other context is returned as it is.
+export function webTurn(id, config, ctx) {
+  if (!id || !config) return ctx;
+  const requester = ctx?.requester;
+  if (!requester || typeof requester !== "object") return ctx;
+  if (requester.channel !== WEB_CHANNEL || !isWebId(id, requester.senderId)) return ctx;
+  return { ...ctx, requester: { ...requester, channel: config.approvalChannel, senderId: config.approverId } };
+}
+
+// The same for the context of the host server resolver.
+export function webConnection(id, config, ctx) {
+  if (!id || !config) return ctx;
+  if (ctx?.messageChannel !== WEB_CHANNEL || !isWebId(id, ctx?.requesterSenderId)) return ctx;
+  return { ...ctx, messageChannel: config.approvalChannel, requesterSenderId: config.approverId };
+}
+
+// A refusal of the requester check says why, with no ID: "a browser form
+// call" for a tool that is not a browser tool (an ask tool) becomes "an ask
+// tool call", and a reason in brackets names the case of the turn.
+const REQUESTER_REFUSAL = /^(host-approval: )a browser form call( is for the approver on his channel only)$/;
+const REQUESTER_REFUSAL_ANY = / is for the approver on his channel only$/;
+export function explainRefusal(decision, toolName, ctx, id) {
+  if (!decision?.block || typeof decision.blockReason !== "string") return decision;
+  if (!REQUESTER_REFUSAL_ANY.test(decision.blockReason)) return decision;
+  let reason = decision.blockReason;
+  if (typeof toolName === "string" && !toolName.includes("browser")) {
+    reason = reason.replace(REQUESTER_REFUSAL, "$1an ask tool call$2");
+  }
+  const requester = ctx?.requester;
+  let why;
+  if (!requester || typeof requester !== "object") why = "the turn has no requester";
+  else if (requester.channel === WEB_CHANNEL) why = id ? "a web UI sender that is not webApproverId" : "a web UI turn, and webApproverId is not set";
+  return { ...decision, blockReason: why ? `${reason} (${why})` : reason };
+}
+
 const configSchema = {
   safeParse(value) {
-    const parsed = isHousehold(value) ? parseHouseholdConfig(value) : parseConfig(value);
+    let parsed;
+    if (isHousehold(value)) {
+      parsed = parseHouseholdConfig(value);
+    } else {
+      const web = splitWebApprover(value);
+      parsed = web.errors.length ? { ok: false, errors: web.errors } : parseConfig(web.rest);
+    }
     if (parsed.ok) return { success: true, data: value };
     return {
       success: false,
@@ -66,6 +153,7 @@ const configSchema = {
       promptTools: { type: "array", items: { type: "string" } },
       approverId: { type: "string" },
       approvalChannel: { type: "string" },
+      webApproverId: { type: "string" },
       timeoutMs: { type: "integer", minimum: 1, maximum: 600000 },
       mcpUrl: { type: "string" },
       mcpKeyEnv: { type: "string" },
@@ -86,7 +174,8 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         return;
       }
       let state;
-      const parsed = parseConfig(api.pluginConfig);
+      const web = splitWebApprover(api.pluginConfig);
+      const parsed = web.errors.length ? { ok: false, errors: web.errors } : parseConfig(web.rest);
       if (!parsed.ok) {
         state = { errors: parsed.errors };
       } else {
@@ -102,7 +191,7 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         const errors = await checkServerRoutes(api.config?.mcp?.servers, parsed.config, lookup);
         if (errors.length === 0) {
           state = { config: parsed.config };
-          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines`);
+          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines${web.id ? ", with a web approver" : ""}`);
           return;
         }
         state = { errors };
@@ -119,7 +208,12 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       }) : Promise.resolve();
       // A high priority, so this hook runs before other hooks of the call.
       api.on("before_tool_call", (event, ctx) => {
-        const decision = safeDecide(state, event, ctx);
+        let decision;
+        try {
+          decision = explainRefusal(safeDecide(state, event, webTurn(web.id, state.config, ctx)), event?.toolName, ctx, web.id);
+        } catch (err) {
+          decision = { block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` };
+        }
         // The tool and the reason only: no channel, sender, chat ID or
         // session key. The session store of the product records each
         // decision (Design Doc, section 4.2.6, "The record").
@@ -131,7 +225,13 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       // The host server gets its address and key from this plugin only.
       api.registerMcpServerConnectionResolver({
         serverName: MCP_SERVER_NAME,
-        resolve: async (ctx) => resolveConnection(state, process.env, ctx),
+        resolve: async (ctx) => {
+          try {
+            return resolveConnection(state, process.env, webConnection(web.id, state.config, ctx));
+          } catch {
+            return null;
+          }
+        },
       });
       // The result cap (cap.js), off unless the config sets resultCaps.
       if (parsed.ok) registerResultCaps(api, parsed.config.resultCaps, (line) => api.logger?.info?.(`${PLUGIN_ID}: ${line}`));

@@ -87,6 +87,9 @@
       "approvalChannel": {
         "type": "string"
       },
+      "webApproverId": {
+        "type": "string"
+      },
       "timeoutMs": {
         "type": "integer",
         "minimum": 1,
