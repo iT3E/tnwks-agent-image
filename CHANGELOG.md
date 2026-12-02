@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.13.0 - 2026-12-02
+
+### Added
+
+* OpenClaw 2026.12.1. host-approval: an optional host-mode key webApproverDeviceIds (at most 8 paired device IDs of the approver) counts a web UI turn whose requester.deviceId is listed as a turn of the approver; no other device ID counts. With a list that is not empty, the product config may set approvals.plugin.mode "both" (the card also in the session that asked); the targets stay the approver only, and the mode is "targets" otherwise. At 2026.12.1 the hook of an MCP tool gets no requester and the host server resolver gets no device, so host tools stay on the approver's channel. The stopped-turn shape line adds hasRequesterDeviceId.
+
 ## v0.12.0 - 2026-12-02
 
 ### Added
