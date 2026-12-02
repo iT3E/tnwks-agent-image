@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.11.0 - 2026-12-02
+
+### Added
+
+* host-approval: an optional host-mode key webApproverId (a Gateway profile ID) counts a web UI turn whose requester is that profile as a turn of the approver, so ask tools and host tools can ask from the web UI. Approval cards still go to Telegram only, and answers are still taken there only. Unset changes nothing. A refusal of the requester check now says why (no requester, a web UI sender that is not webApproverId, or webApproverId not set).
+
 ## v0.10.0 - 2026-12-01
 
 ### Added
