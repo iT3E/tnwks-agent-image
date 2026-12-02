@@ -50,6 +50,15 @@ KNOWN_TOOLS = {
     "ls",
     "process",
     "read",
+    # Moves the conversation of the caller into a project of the project
+    # registry (offered from 2026.12.1, docs/tools/session-project.md). It
+    # runs in the gateway and runs no code: `list` reads the registered
+    # projects (ID, name, origin URL) from the state database, `move` acts on
+    # the session of the caller only, never another one. A move of a
+    # sandboxed session needs the docker or podman backend, so with the
+    # openshell backend each move fails before it changes anything
+    # (src/gateway/session-project-move-policy.ts).
+    "session_project",
     "sessions_yield",
     # The list, wait and cancel of the sub-agent runs of the agent (offered
     # from 2026.11.12). It runs in the gateway, reads the run registry of the
