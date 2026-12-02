@@ -137,11 +137,17 @@ export function parseConfig(raw) {
 // the approver may answer it. The plugin can not choose who answers, so it
 // checks the product config at load and refuses each call it owns if the
 // config does not hold that rule.
-export function checkProductConfig(productConfig, config, env = {}) {
+// `allowBoth`: the mode "both" (the card in the session that asked too) is
+// allowed. index.js sets it only with paired devices of the approver
+// (webApproverDeviceIds), so a card in a web session is only made on a turn
+// of one of his devices; the targets stay the approver only.
+export function checkProductConfig(productConfig, config, env = {}, { allowBoth = false } = {}) {
   const errors = [];
   const plugin = productConfig?.approvals?.plugin;
   if (!plugin || plugin.enabled !== true) errors.push("approvals.plugin.enabled must be true");
-  if (plugin?.mode !== "targets") errors.push('approvals.plugin.mode must be "targets"');
+  if (plugin?.mode !== "targets" && !(allowBoth && plugin?.mode === "both")) {
+    errors.push(allowBoth ? 'approvals.plugin.mode must be "targets" or "both"' : 'approvals.plugin.mode must be "targets"');
+  }
   const targets = Array.isArray(plugin?.targets) ? plugin.targets : [];
   if (
     targets.length !== 1 ||
