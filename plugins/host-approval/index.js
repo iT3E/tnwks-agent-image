@@ -59,6 +59,10 @@ const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUS
 // - The match is on the whole ID, bare or with the prefix of the web
 //   channel. The same ID on another channel is another sender.
 //
+// OpenClaw 2026.11.13 gives no such requester (see "The shape of a stopped
+// turn" below), so there webApproverId matches nothing, and each web turn
+// stays refused.
+//
 // lib.js stays as it is: index.js takes the key out of the config before
 // lib.js reads it, and maps the turn before lib.js decides.
 export const WEB_CHANNEL = "webchat";
@@ -117,6 +121,66 @@ export function explainRefusal(decision, toolName, ctx, id) {
   if (!requester || typeof requester !== "object") why = "the turn has no requester";
   else if (requester.channel === WEB_CHANNEL) why = id ? "a web UI sender that is not webApproverId" : "a web UI turn, and webApproverId is not set";
   return { ...decision, blockReason: why ? `${reason} (${why})` : reason };
+}
+
+// ---- The shape of a stopped turn (a diagnostic, with no ID) ----
+//
+// OpenClaw 2026.11.13 gives the hook of an MCP tool (the host tools, and
+// the ask tools such as github_ask__*) no requester and no trigger: the
+// embedded runner wraps those tools with its own hook context. And it calls
+// the resolver of the host server only with a sender ID, which a turn of
+// the Control UI does not have. So webApproverId can not match yet.
+//
+// To see what a later version gives, a call that the requester check stops,
+// and a resolve with no connection, log the shape of the context: the names
+// of its keys and of the keys of its requester, the channel name, the
+// trigger, and whether a sender ID or a device ID is there. Never the value
+// of an ID, of a conversation ID (channelId) or of a session key. A channel
+// name or a trigger that is not a plain lowercase name logs as "other".
+const KEY_NAME = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/;
+const NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+const MAX_KEYS = 40;
+const isObject = (value) => Boolean(value) && typeof value === "object" && !Array.isArray(value);
+function keyNames(value) {
+  if (!isObject(value)) return "-";
+  const names = Object.keys(value).filter((k) => KEY_NAME.test(k)).sort();
+  if (names.length === 0) return "-";
+  return names.length > MAX_KEYS ? `${names.slice(0, MAX_KEYS).join(",")},...` : names.join(",");
+}
+const nameOf = (value) => (value === undefined ? "none" : typeof value === "string" && NAME.test(value) ? value : "other");
+const hasText = (value) => typeof value === "string" && value.trim() !== "";
+
+// The shape of the context of before_tool_call.
+export function hookShape(ctx) {
+  const c = isObject(ctx) ? ctx : {};
+  const requester = isObject(c.requester) ? c.requester : undefined;
+  return [
+    `ctxKeys=${keyNames(ctx)}`,
+    `requesterKeys=${requester ? keyNames(requester) : "absent"}`,
+    `channel=${nameOf(requester?.channel)}`,
+    `trigger=${nameOf(c.trigger)}`,
+    `hasSenderId=${hasText(requester?.senderId)}`,
+    `hasDeviceId=${hasText(requester?.deviceId) || hasText(c.deviceId) || hasText(c.approvalReviewerDeviceId)}`,
+  ].join(" ");
+}
+
+// The shape of the context of the host server resolver.
+export function resolveShape(ctx) {
+  const c = isObject(ctx) ? ctx : {};
+  return [
+    `ctxKeys=${keyNames(ctx)}`,
+    `channel=${nameOf(c.messageChannel)}`,
+    `trigger=${nameOf(c.trigger)}`,
+    `hasSenderId=${hasText(c.requesterSenderId)}`,
+    `hasDeviceId=${hasText(c.deviceId) || hasText(c.approvalReviewerDeviceId)}`,
+  ].join(" ");
+}
+
+// A refusal of the requester check of lib.js, with or without the reason in
+// brackets that explainRefusal adds.
+export function isRequesterRefusal(decision) {
+  if (!decision?.block || typeof decision.blockReason !== "string") return false;
+  return REQUESTER_REFUSAL_ANY.test(decision.blockReason.replace(/ \([^()]*\)$/, ""));
 }
 
 const configSchema = {
@@ -219,6 +283,15 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         // decision (Design Doc, section 4.2.6, "The record").
         if (decision?.block && typeof event?.toolName === "string") {
           api.logger?.info?.(`${PLUGIN_ID}: refused ${JSON.stringify(event.toolName)} (${decision.blockReason})`);
+          // For a refusal of the requester check, the shape of the turn
+          // (above): key names, the channel name and booleans, no ID.
+          if (isRequesterRefusal(decision)) {
+            try {
+              api.logger?.info?.(`${PLUGIN_ID}: shape of the stopped turn: ${hookShape(ctx)}`);
+            } catch {
+              // A diagnostic never changes the decision.
+            }
+          }
         }
         return decision;
       }, { priority: 1000 });
@@ -226,11 +299,22 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       api.registerMcpServerConnectionResolver({
         serverName: MCP_SERVER_NAME,
         resolve: async (ctx) => {
+          let connection = null;
           try {
-            return resolveConnection(state, process.env, webConnection(web.id, state.config, ctx));
+            connection = await resolveConnection(state, process.env, webConnection(web.id, state.config, ctx));
           } catch {
-            return null;
+            connection = null;
           }
+          if (!connection) {
+            // The shape of the turn (above): key names, the channel name
+            // and booleans, no ID.
+            try {
+              api.logger?.info?.(`${PLUGIN_ID}: no host server connection for the turn: ${resolveShape(ctx)}`);
+            } catch {
+              // A diagnostic never changes the answer.
+            }
+          }
+          return connection || null;
         },
       });
       // The result cap (cap.js), off unless the config sets resultCaps.
