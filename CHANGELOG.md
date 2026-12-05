@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.16.1 - 2026-12-05
+
+### Fixed
+
+* host-approval: host_call puts its result text in the details too, so a Code Mode cell (which gets the details of a tool, not its content) sees the output; the result cap cuts that text as it cuts the content.
+
 ## v0.16.0 - 2026-12-05
 
 ### Added
