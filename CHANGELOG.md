@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.15.0 - 2026-12-05
+
+### Added
+
+* host-approval: webAgentTurnSessions, a list of session keys. A web turn with no sender ID and no device in a listed session (a turn that the agent starts itself, as the end of a sub-agent or the wake of a watcher) gets a card for a promptTools tool, as a turn of the approver does; a host server call of such a turn stays refused. The list needs webApproverDeviceIds.
+
 ## v0.14.0 - 2026-12-05
 
 ### Added
