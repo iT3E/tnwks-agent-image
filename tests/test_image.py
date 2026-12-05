@@ -154,9 +154,10 @@ class ImageContract(unittest.TestCase):
             "test -w index.js && echo writable || echo read-only",
         ).stdout.split()
         self.assertEqual(
-            out[:6],
+            out[:7],
             [
                 "./cap.js",
+                "./host-call.js",
                 "./household.js",
                 "./index.js",
                 "./lib.js",
@@ -164,7 +165,7 @@ class ImageContract(unittest.TestCase):
                 "./package.json",
             ],
         )
-        self.assertEqual(out[6:], ["0", "read-only"])
+        self.assertEqual(out[7:], ["0", "read-only"])
 
     def test_pause_plugin_is_read_only_and_has_no_tests(self):
         out = in_image(
