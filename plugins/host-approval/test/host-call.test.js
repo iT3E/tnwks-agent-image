@@ -221,10 +221,12 @@ test("parseRpcBody picks the answer with the id, from JSON or an event stream", 
 
 test("toToolResult: the text items, and an error marked", () => {
   assert.deepEqual(toToolResult("read-command", { content: [{ type: "text", text: "a" }, { type: "text", text: "b" }] }),
-    { content: [{ type: "text", text: "a\nb" }], details: { tool: "read-command", isError: false } });
+    { content: [{ type: "text", text: "a\nb" }], details: { tool: "read-command", isError: false, text: "a\nb" } });
   const e = toToolResult("run-command", { content: [{ type: "text", text: "denied" }], isError: true });
   assert.equal(e.content[0].text, "host server error: denied");
   assert.equal(e.details.isError, true);
+  // A Code Mode cell reads the details: the same text as the content.
+  assert.equal(e.details.text, "host server error: denied");
 });
 
 test("execute: no config, no key or a bad shape fails before any request; else it calls the checked route", async () => {
