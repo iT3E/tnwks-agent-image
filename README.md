@@ -31,6 +31,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | Official plugins step | `install-official-plugins`, in an init container before doctor, with the env and the mounts of the gateway. It needs no secret and no network. It prints `official-plugins id=<id> version=<version> result=installed\|failed` for each plugin, or `official-plugins result=failed reason=<reason>`, and exits 1 on a failure. A failure stops the start of the pod |
 | OpenShell client certificate | `ca.crt`, `tls.crt` and `tls.key` in `/home/node/.config/openshell/gateways/<endpoint>/mtls/`. `<endpoint>` is the `gatewayEndpoint` of the plugin config with each `:` and `/` as `_`: for `https://openshell.<ns>.svc.cluster.local:8080` it is `https___openshell.<ns>.svc.cluster.local_8080` |
 | Env, set by the pod | `XDG_CACHE_HOME=/home/node/.openclaw/.cache` |
+| Env, optional | `TNWKS_SKILL_WORKSHOP_SANDBOXED=1` gives sandboxed runs the `skill_workshop` tool and the background review of the workshop. Unset, the product behaves as released ("The skill workshop in sandboxed runs") |
 | Env, secret | `OPENCLAW_GATEWAY_TOKEN` (the gateway), `LITELLM_API_KEY` (the model gateway, named in the config as `${LITELLM_API_KEY}`), `TELEGRAM_BOT_TOKEN` (the Telegram channel), `BRAVE_API_KEY` (the Brave provider of `web_search`, read from the env by the plugin, not named in the config). Each other private value of the config is a `${NAME}` in the config and an env var from a Secret |
 
 The product runs `openclaw doctor --fix` in its own entrypoint script, and
@@ -43,6 +44,30 @@ config, before the gateway:
 mkdir -p /tmp/doctor && cp /home/node/.openclaw/openclaw.json /tmp/doctor/
 OPENCLAW_CONFIG_PATH=/tmp/doctor/openclaw.json node /app/openclaw.mjs doctor --fix --non-interactive
 ```
+
+## The skill workshop in sandboxed runs
+
+The product builds no `skill_workshop` tool for a sandboxed run, and a turn
+with no such tool never queues the background review of the workshop. So an
+agent whose runs are all sandboxed learns no skills by itself. The image
+changes that one check (`image/patch-skill-workshop-sandbox.mjs`, in the
+last stage of the Dockerfile): a pod with `TNWKS_SKILL_WORKSHOP_SANDBOXED=1`
+gets the tool in its sandboxed runs. With the var unset, the product
+behaves as released, so a pod opts in on its own.
+
+- The tool runs in the gateway, not in the sandbox, and writes only the
+  learned skills folder of its agent (`<agent dir>/workshop-skills`), with
+  the checks of the product: path confinement, limits and the security scan
+  of each write, a change record and undo.
+- The upstream reason for the check: the tool writes to the host, and a
+  skill that a sandboxed run wrote could steer a later run that is not
+  sandboxed. Opt in only for an agent whose runs are all sandboxed
+  (`sandbox.mode: "all"`).
+- The step stops the build when it does not find the check exactly once in
+  `/app/dist`, so a product update that moves or changes it fails CI and
+  needs a person. It then checks the patched code both ways, and writes the
+  path of the file it changed to `/opt/openclaw/skill-workshop-sandbox.patched`
+  for the image test.
 
 ## The official plugins
 

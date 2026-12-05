@@ -171,6 +171,16 @@ RUN set -eu; \
     OPENCLAW_NO_AUTO_UPDATE=1 DO_NOT_TRACK=1 install-official-plugins; \
     rm -rf /tmp/check
 
+# The skill workshop in sandboxed runs: one check of the product changes so
+# that a pod with TNWKS_SKILL_WORKSHOP_SANDBOXED=1 gets the skill_workshop
+# tool in its sandboxed runs, and with it the background review. With the
+# var unset the product behaves as released. The step stops the build when
+# it does not find the check exactly once, and it checks the patched code
+# both ways (README.md, "The skill workshop in sandboxed runs").
+COPY image/patch-skill-workshop-sandbox.mjs /tmp/patch-skill-workshop-sandbox.mjs
+RUN node /tmp/patch-skill-workshop-sandbox.mjs /app/dist \
+ && rm /tmp/patch-skill-workshop-sandbox.mjs
+
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="tnwks-agent-image" \

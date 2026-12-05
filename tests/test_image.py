@@ -7,6 +7,8 @@ first, on a workstation and in CI.
 - The npm cache holds each package of official-plugins.txt at the release of
   the product.
 - The image holds nothing of a trust domain: no config, no state, no archive.
+- The skill workshop check of the product is patched: a sandboxed run gets
+  skill_workshop only with TNWKS_SKILL_WORKSHOP_SANDBOXED=1.
 - The official plugins step installs each plugin of official-plugins.txt
   with no network, as a verified official install, again at each run. It
   replaces changed code and a changed install record, and it stops the start
@@ -215,6 +217,26 @@ class ImageContract(unittest.TestCase):
             # The key of the tarball of the package in the cache of npm.
             tarball = f"{package}/-/{package.rsplit('/', 1)[-1]}-{version}.tgz"
             self.assertIn(tarball, keys, package)
+
+    def test_skill_workshop_sandbox_switch(self):
+        # The patched check of the product: a sandboxed run gets skill_workshop
+        # only with TNWKS_SKILL_WORKSHOP_SANDBOXED=1, a host run always.
+        script = (
+            "const fs = require('fs');"
+            "const file = fs.readFileSync('/opt/openclaw/skill-workshop-sandbox.patched', 'utf8').trim();"
+            "import(file).then(m => {"
+            "const f = Object.values(m).find(v => v && v.name === 'resolveSkillWorkshopToolConstructionBlock');"
+            "const out = {};"
+            "delete process.env.TNWKS_SKILL_WORKSHOP_SANDBOXED;"
+            "out.unset = Boolean(f({sandboxed: true}));"
+            "out.host = Boolean(f({sandboxed: false}));"
+            "process.env.TNWKS_SKILL_WORKSHOP_SANDBOXED = '1';"
+            "out.set = Boolean(f({sandboxed: true}));"
+            "console.log(JSON.stringify(out));"
+            "});"
+        )
+        out = json.loads(in_image("-e", script, entrypoint="node").stdout)
+        self.assertEqual(out, {"unset": True, "host": False, "set": False})
 
     def test_nothing_of_a_trust_domain(self):
         # No file in the state, archive and config paths of the user, and no
