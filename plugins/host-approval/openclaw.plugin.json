@@ -1,7 +1,7 @@
 {
   "id": "host-approval",
   "name": "Host approval",
-  "description": "Asks a human before a host server call that is not a listed read (host mode), or before a finance write and an outward send after a finance or health answer (household mode).",
+  "description": "Asks a human before a host server call that is not a listed read, in the chat that asked, with host_call for the web UI (host mode), or before a finance write and an outward send after a finance or health answer (household mode).",
   "categories": [
     "other"
   ],
@@ -11,6 +11,9 @@
   "contracts": {
     "agentToolResultMiddleware": [
       "openclaw"
+    ],
+    "tools": [
+      "host_call"
     ]
   },
   "configSchema": {

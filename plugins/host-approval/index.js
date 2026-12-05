@@ -14,6 +14,7 @@ import {
   MCP_SERVER_NAME, PLUGIN_ID, checkProductConfig, checkServerRoutes, parseConfig, resolveConnection, safeDecide,
 } from "./lib.js";
 import { registerResultCaps } from "./cap.js";
+import { createHostCallTool, hostCallDecision, hostCallEvent } from "./host-call.js";
 import {
   HOUSEHOLD_MODE, checkHouseholdProductConfig, makeMarks, parseHouseholdConfig, safeDecideHousehold,
   safePersistHousehold,
@@ -327,7 +328,7 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
   const plugin = {
     id: PLUGIN_ID,
     name: "Host approval",
-    description: "Asks a human before a host server call that is not a listed read (host mode), or before a finance write and an outward send after a finance or health answer (household mode).",
+    description: "Asks a human before a host server call that is not a listed read, in the chat that asked, with host_call for the web UI (host mode), or before a finance write and an outward send after a finance or health answer (household mode).",
     configSchema,
     register(api) {
       if (isHousehold(api.pluginConfig)) {
@@ -375,9 +376,18 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       api.on("before_tool_call", (event, ctx) => {
         let decision;
         try {
-          decision = explainRefusal(safeDecide(state, event,
-            webTurn(web.id, state.config, agentTurn(web.sessions, state.config, ctx, event?.toolName), web.devices)), event?.toolName, ctx,
-            web.id, web.devices);
+          // A host_call is decided as the host server call it names
+          // (host-call.js); a bad shape is refused.
+          const mapped = hostCallEvent(event, state.config);
+          if (mapped.error) {
+            decision = { block: true, blockReason: `${PLUGIN_ID}: host_call: ${mapped.error}` };
+          } else {
+            const decided = mapped.event;
+            decision = explainRefusal(safeDecide(state, decided,
+              webTurn(web.id, state.config, agentTurn(web.sessions, state.config, ctx, decided?.toolName), web.devices)),
+              decided?.toolName, ctx, web.id, web.devices);
+            if (decided !== event) decision = hostCallDecision(decision, event);
+          }
         } catch (err) {
           decision = { block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` };
         }
@@ -398,6 +408,11 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         }
         return decision;
       }, { priority: 1000 });
+      // The host call tool (host-call.js): the host server for a turn that
+      // the host__* tools do not reach (the web UI), behind the hook above.
+      if (typeof api.registerTool === "function") {
+        api.registerTool(createHostCallTool(() => state), { workspaceAccess: false });
+      }
       // The host server gets its address and key from this plugin only.
       api.registerMcpServerConnectionResolver({
         serverName: MCP_SERVER_NAME,

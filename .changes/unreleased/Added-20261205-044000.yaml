@@ -1,0 +1,3 @@
+kind: Added
+body: 'host-approval: a host_call tool in the host mode. It runs one tool of the host server for a turn that the host__ tools do not reach (the web UI, which has no sender ID, so the product resolves no host server connection for it). The hook decides each host_call as the host__ call it names: the same card, a listed read runs at once, and a turn that is not the approver (on his channel, or the web UI with webApproverId or a listed device) is refused. A call of the agent in a webAgentTurnSessions session stays refused. The tool speaks MCP over streamable HTTP to mcpUrl with the key of mcpKeyEnv; ops must allow host_call for the agent.'
+time: 2026-12-05T04:40:00.000000+00:00
