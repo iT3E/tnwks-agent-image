@@ -200,13 +200,15 @@ approver to a turn of the approver on his channel, and then runs the
 requester check unchanged. With neither key, each web turn is refused
 before a card. The code is in [`index.js`](plugins/host-approval/index.js),
 and its unit tests are in
-[`test/web-approver.test.js`](plugins/host-approval/test/web-approver.test.js)
-and [`test/web-device.test.js`](plugins/host-approval/test/web-device.test.js).
+[`test/web-approver.test.js`](plugins/host-approval/test/web-approver.test.js),
+[`test/web-device.test.js`](plugins/host-approval/test/web-device.test.js)
+and [`test/agent-turn.test.js`](plugins/host-approval/test/agent-turn.test.js).
 
 | Key | What it holds |
 | --- | --- |
 | `webApproverId` | The Gateway profile ID of the approver in the web UI (letters, digits, `.`, `_` and `-`). A web turn whose `requester.senderId` is that ID, bare or as `webchat:<ID>`, is a turn of the approver |
 | `webApproverDeviceIds` | At most 8 IDs of the paired devices of the approver, each with no space. A web turn whose `requester.deviceId` is one of them is a turn of the approver. The product sets it from OpenClaw `2026.12.1`: the paired device that the Gateway verified for the connection of the turn, and none when another device or a source with no device steers the run (`docs/plugins/hooks/tool-policy.md`, "Device-aware policy"). Only `requester.deviceId` counts: never `approvalReviewerDeviceId`, a `deviceId` outside the requester, a tool argument or a client name |
+| `webAgentTurnSessions` | At most 8 session keys (`agent:<agent ID>:<the rest>`, no space), only with a `webApproverDeviceIds` list that is not empty. A web turn with no sender ID and no device field in one of these sessions (a turn that the agent starts itself, as the end of a sub-agent or the wake of a watcher; at OpenClaw `2026.12.1` it has that shape) is a turn of the approver for a `promptTools` tool only: it gets a card. A host server call of such a turn stays refused. A web turn of someone else with no paired device in a listed session gets the same card, which the approver answers on his channel or in the session |
 
 - **Where the card goes.** The plugin checks the product config at its
   load. `approvals.plugin.targets` must be the approver only, in his direct
