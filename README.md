@@ -26,6 +26,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | Port | 18789, on loopback. `/healthz` and `/readyz` answer on it |
 | Plugin paths | `/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox` and `/opt/openclaw/plugins/node_modules/@openclaw/signal`. The config names them in `plugins.load.paths` |
 | Host approval plugin | `/opt/openclaw/local-plugins/host-approval`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and gives its config in `plugins.entries.host-approval`, whose `enabled` is the control of its load ("The host approval plugin") |
+| Pause plugin | `/opt/openclaw/local-plugins/pause`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and may give its config in `plugins.entries.pause`, whose `enabled` is the control of its load ("The pause plugin") |
 | Official plugins | `brave` (the Brave provider of `web_search`). The official plugins step installs it in the state directory. The config enables it in `plugins.entries` and does not name a path for it ("The official plugins") |
 | Official plugins step | `install-official-plugins`, in an init container before doctor, with the env and the mounts of the gateway. It needs no secret and no network. It prints `official-plugins id=<id> version=<version> result=installed\|failed` for each plugin, or `official-plugins result=failed reason=<reason>`, and exits 1 on a failure. A failure stops the start of the pod |
 | OpenShell client certificate | `ca.crt`, `tls.crt` and `tls.key` in `/home/node/.config/openshell/gateways/<endpoint>/mtls/`. `<endpoint>` is the `gatewayEndpoint` of the plugin config with each `:` and `/` as `_`: for `https://openshell.<ns>.svc.cluster.local:8080` it is `https___openshell.<ns>.svc.cluster.local_8080` |
@@ -123,10 +124,13 @@ does this ([`tests/kind/manifests.py`](tests/kind/manifests.py)).
   and the official plugins step that installs them ("The official
   plugins"). The code of each one is in the state directory at run time,
   and each start of the pod replaces it with the code of the image.
-- **The host approval plugin:** our one own plugin, from
+- **The host approval plugin:** our first own plugin, from
   [`plugins/host-approval`](plugins/host-approval), in
   `/opt/openclaw/local-plugins/host-approval`, read only ("The host approval
   plugin"). It has a host mode and a household mode ("The household mode").
+- **The pause plugin:** our second own plugin, from
+  [`plugins/pause`](plugins/pause), in `/opt/openclaw/local-plugins/pause`,
+  read only ("The pause plugin").
 - **An empty archive directory** with mode 0700.
 
 ## The host approval plugin
@@ -360,6 +364,40 @@ The update check has rows for it: with `resultCaps` on the host read tool,
 a read of about 39,000 characters reaches the next model request and the
 stored transcript cut, with one note and without its middle, and a short
 read is as it was.
+
+## The pause plugin
+
+In the mirror mode of the sandbox plugin, each `exec` holds one workspace
+lease from its upload until the command ends and its download is done, and
+the lease is keyed on the workspace of the agent. So each session of the
+agent waits for it: a poll loop of `exec` with a shell `sleep` makes the
+`exec`, `read` and `write` calls of the other sessions wait, up to
+minutes. The plugin gives a way to wait that holds no lease, and refuses
+the one that does.
+
+- **The `pause` tool** waits 1 to `maxSeconds` seconds (55 by default) and
+  returns. It is registered with no workspace access, so it runs in the
+  gateway with no sandbox, file or shell. A seconds value out of range is
+  kept in range; one that is not a number is an error. An abort of the turn
+  ends the wait.
+- **The `before_tool_call` hook** refuses an `exec` (or `bash`) whose
+  command sleeps `sleepLimitSeconds` (5 by default) or longer in one place,
+  or sleeps at all in a `while` or `until` loop: a shell `sleep` in the
+  place of a command, and Python's `time.sleep` when the command runs
+  Python. A sleep it can not read (`sleep $N`, `sleep infinity`) counts as
+  unbounded. The reason names the `pause` tool. It stops a habit, not an
+  adversary, and a failure of the check lets the call run. The log line
+  names the tool and what it found, never the command.
+
+The code and its unit tests are in [`plugins/pause`](plugins/pause). The
+`pause` stage of the Dockerfile runs the unit tests with the node of the
+product, so a red test stops the build, and copies the plugin without its
+tests into `/opt/openclaw/local-plugins/pause`.
+
+The agent config in ops loads it with `plugins.load.paths` (that path), and
+`plugins.entries.pause` (`enabled`, and `maxSeconds` and
+`sleepLimitSeconds` if the defaults do not fit). The config schema is in
+[`openclaw.plugin.json`](plugins/pause/openclaw.plugin.json).
 
 ## The pins and their updates
 
