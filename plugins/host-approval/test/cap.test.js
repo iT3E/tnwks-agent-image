@@ -87,6 +87,18 @@ test("a result at or under the limit is left as it is", () => {
   assert.equal(capResult(caps(), direct("exec", "short"), INFRA), undefined);
 });
 
+test("a text in the details (host_call, for a Code Mode cell) is cut as the content is", () => {
+  const text = lines(400);
+  const e = direct("cluster__pods_log", text);
+  e.result.details = { tool: "read-command", isError: false, text };
+  const out = capResult(caps(), e, INFRA);
+  assert.equal(out.result.details.text, out.result.content[0].text);
+  assert.ok(out.result.details.text.length < text.length);
+  assert.equal(out.result.details.tool, "read-command");
+  // No text in the details: they stay as they are.
+  assert.equal(capResult(caps(), direct("cluster__pods_log", text), INFRA).result.details, undefined);
+});
+
 test("a long result keeps its start and its end, and one line says it was cut, the size and how to read more", () => {
   const text = lines(400);
   const out = capResult(caps(), direct("cluster__pods_log", text), INFRA);

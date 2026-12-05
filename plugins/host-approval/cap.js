@@ -193,7 +193,10 @@ export function capResult(caps, event, ctx) {
   if (!content.every((b) => b && b.type === "text" && typeof b.text === "string")) return undefined;
   const text = content.map((b) => b.text).join("\n");
   if (text.length <= limit || text.includes(CUT_MARK)) return undefined;
-  return { result: { ...result, content: [{ type: "text", text: cutText(text, limit, tool) }] } };
+  const cut = cutText(text, limit, tool);
+  // A text in the details (host_call, for a Code Mode cell) is cut the same.
+  const details = typeof result?.details?.text === "string" ? { ...result.details, text: cut } : undefined;
+  return { result: { ...result, content: [{ type: "text", text: cut }], ...(details ? { details } : {}) } };
 }
 
 export function safeCapResult(caps, event, ctx, log = () => {}) {

@@ -147,9 +147,13 @@ export function toToolResult(tool, result) {
   if (!text && result?.structuredContent !== undefined) text = JSON.stringify(result.structuredContent);
   if (text.length > MAX_RESULT_CHARS) text = text.slice(0, MAX_RESULT_CHARS) + "\n[host_call: result cut]";
   const isError = result?.isError === true;
+  const out = isError ? "host server error: " + text : text;
+  // The text in the details too: a Code Mode cell gets the details of a
+  // tool that has them, not its content, so without it a host_call from a
+  // cell returns no output (seen on 0.16.0: {tool, isError} only).
   return {
-    content: [{ type: "text", text: isError ? "host server error: " + text : text }],
-    details: { tool, isError },
+    content: [{ type: "text", text: out }],
+    details: { tool, isError, text: out },
   };
 }
 
