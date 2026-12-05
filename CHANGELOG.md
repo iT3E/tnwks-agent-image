@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.16.0 - 2026-12-05
+
+### Added
+
+* host-approval: a host_call tool in the host mode. It runs one tool of the host server for a turn that the host__ tools do not reach (the web UI, which has no sender ID, so the product resolves no host server connection for it). The hook decides each host_call as the host__ call it names: the same card, a listed read runs at once, and a turn that is not the approver (on his channel, or the web UI with webApproverId or a listed device) is refused. A call of the agent in a webAgentTurnSessions session stays refused. The tool speaks MCP over streamable HTTP to mcpUrl with the key of mcpKeyEnv; ops must allow host_call for the agent.
+
 ## v0.15.0 - 2026-12-05
 
 ### Added
