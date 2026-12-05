@@ -1,0 +1,32 @@
+{
+  "id": "pause",
+  "name": "Pause",
+  "description": "A pause tool that waits in the gateway, with no sandbox lock, and a refusal of an exec that sleeps.",
+  "categories": [
+    "other"
+  ],
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "pause"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "maxSeconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 300
+      },
+      "sleepLimitSeconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 3600
+      }
+    }
+  }
+}

@@ -115,6 +115,32 @@ RUN set -eu; \
     chown -R root:root /opt/openclaw/local-plugins; \
     chmod -R a+rX,go-w /opt/openclaw/local-plugins
 
+# ---- the pause plugin ----
+# Our second own plugin (plugins/pause): the pause tool, which waits in the
+# gateway with no sandbox lease, and a hook that refuses an exec that sleeps.
+# The same build rules as the host approval plugin: its unit tests run here
+# with the node of the product, a red test, no test file, or no passed test
+# stops the build, and the image gets the plugin without its tests, owned by
+# root and read only. The agent config in ops names it: plugins.load.paths
+# holds /opt/openclaw/local-plugins/pause, and plugins.entries.pause is the
+# control of its load.
+FROM product AS pause
+USER root
+COPY plugins/pause /tmp/pause
+RUN set -eu; \
+    cd /tmp/pause; \
+    ls test/*.test.js >/dev/null; \
+    node --test --test-reporter=tap test/*.test.js > /tmp/unit-tests.tap 2>&1 \
+      || { cat /tmp/unit-tests.tap; exit 1; }; \
+    cat /tmp/unit-tests.tap; \
+    grep -Eq '^# pass [1-9]' /tmp/unit-tests.tap; \
+    grep -Eq '^# fail 0$' /tmp/unit-tests.tap; \
+    rm /tmp/unit-tests.tap; \
+    mkdir -p /opt/openclaw/local-plugins/pause; \
+    cp index.js lib.js openclaw.plugin.json package.json /opt/openclaw/local-plugins/pause/; \
+    chown -R root:root /opt/openclaw/local-plugins; \
+    chmod -R a+rX,go-w /opt/openclaw/local-plugins
+
 # ---- the image ----
 FROM product
 USER root
@@ -123,6 +149,7 @@ COPY --from=openshell-cli /out/openshell /usr/local/bin/openshell
 COPY --from=openshell-cli /out/openshell.release /opt/openclaw/openshell.release
 COPY --from=plugins /opt/openclaw/plugins /opt/openclaw/plugins
 COPY --from=host-approval /opt/openclaw/local-plugins /opt/openclaw/local-plugins
+COPY --from=pause /opt/openclaw/local-plugins/pause /opt/openclaw/local-plugins/pause
 COPY --from=official-plugins /opt/openclaw/npm-cache /opt/openclaw/npm-cache
 COPY official-plugins.txt /opt/openclaw/official-plugins.txt
 COPY image/install-official-plugins /usr/local/bin/install-official-plugins
