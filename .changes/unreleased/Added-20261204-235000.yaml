@@ -1,3 +1,0 @@
-kind: Added
-body: 'pause: a new own plugin. The pause tool waits 1 to maxSeconds seconds (55 by default) in the gateway with no workspace access, so it holds no sandbox lease, and a before_tool_call hook refuses an exec that sleeps sleepLimitSeconds (5 by default) or longer, or sleeps in a while or until loop, and names the pause tool. In the mirror mode each exec holds the workspace lease of the agent until it ends, so a poll loop of exec sleep made the tools of every other session wait. The image holds it in /opt/openclaw/local-plugins/pause; ops loads it.'
-time: 2026-12-04T23:50:00.000000+00:00
