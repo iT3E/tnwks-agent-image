@@ -1,0 +1,3 @@
+kind: Added
+body: 'host-approval: webAgentTurnSessions, a list of session keys. A web turn with no sender ID and no device in a listed session (a turn that the agent starts itself, as the end of a sub-agent or the wake of a watcher) gets a card for a promptTools tool, as a turn of the approver does; a host server call of such a turn stays refused. The list needs webApproverDeviceIds.'
+time: 2026-12-05T02:20:00.000000+00:00

@@ -88,22 +88,38 @@ const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUS
 //
 // lib.js stays as it is: index.js takes the keys out of the config before
 // lib.js reads it, and maps the turn before lib.js decides.
+//
+// Turns of the agent itself (`webAgentTurnSessions`): a turn that the agent
+// starts in its own session (the end of a sub-agent, the wake of a watcher)
+// has, at 2026.12.1, a web requester with no sender ID and no device, and
+// trigger "user" (the shape line of such a refused turn, 2026-12-04). So the
+// plugin can not tell it from a web turn of someone with no paired device.
+// With a list of session keys, such a turn in a listed session counts as a
+// turn of the approver for a promptTools tool only: it gets a card, which
+// goes to the approvals.plugin targets and shows in the session, and a host
+// server call stays refused. A turn with a sender
+// ID or any device, or in another session, is mapped as before. The list
+// needs webApproverDeviceIds (the card shows in the session too).
 export const WEB_CHANNEL = "webchat";
 const WEB_KEY = "webApproverId";
 const WEB_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const DEVICE_KEY = "webApproverDeviceIds";
 export const MAX_DEVICES = 8;
 const DEVICE_ID = /^\S{1,256}$/;
+const SESSION_KEY = "webAgentTurnSessions";
+export const MAX_SESSIONS = 8;
+// A session key: agent:<agent ID>:<the rest>, with no space.
+const SESSION_ID = /^agent:[a-z0-9][a-z0-9_-]{0,63}:\S{1,200}$/;
 
-// Returns { rest, id, devices, errors }: the config without the keys, the
-// ID or undefined, the device IDs (a frozen list, empty when not set), and
-// the errors of the keys.
+// Returns { rest, id, devices, sessions, errors }: the config without the
+// keys, the ID or undefined, the device IDs and the session keys (frozen
+// lists, empty when not set), and the errors of the keys.
 export function splitWebApprover(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) ||
-      (!Object.hasOwn(raw, WEB_KEY) && !Object.hasOwn(raw, DEVICE_KEY))) {
-    return { rest: raw, id: undefined, devices: Object.freeze([]), errors: [] };
+      (!Object.hasOwn(raw, WEB_KEY) && !Object.hasOwn(raw, DEVICE_KEY) && !Object.hasOwn(raw, SESSION_KEY))) {
+    return { rest: raw, id: undefined, devices: Object.freeze([]), sessions: Object.freeze([]), errors: [] };
   }
-  const { [WEB_KEY]: id, [DEVICE_KEY]: devices, ...rest } = raw;
+  const { [WEB_KEY]: id, [DEVICE_KEY]: devices, [SESSION_KEY]: sessions, ...rest } = raw;
   const errors = [];
   if (Object.hasOwn(raw, WEB_KEY) && (typeof id !== "string" || !WEB_ID.test(id))) {
     errors.push(`${WEB_KEY}: the Gateway profile ID of the approver in the web UI (letters, digits, ".", "_" and "-")`);
@@ -112,8 +128,18 @@ export function splitWebApprover(raw) {
       !devices.every((d) => typeof d === "string" && DEVICE_ID.test(d)))) {
     errors.push(`${DEVICE_KEY}: a list of at most ${MAX_DEVICES} paired device IDs of the approver (no empty ID, no space)`);
   }
-  if (errors.length) return { rest, id: undefined, devices: Object.freeze([]), errors };
-  return { rest, id, devices: Object.freeze([...(devices ?? [])]), errors: [] };
+  if (Object.hasOwn(raw, SESSION_KEY) && (!Array.isArray(sessions) || sessions.length > MAX_SESSIONS ||
+      !sessions.every((s) => typeof s === "string" && SESSION_ID.test(s)))) {
+    errors.push(`${SESSION_KEY}: a list of at most ${MAX_SESSIONS} session keys (agent:<agent ID>:<the rest>, no space)`);
+  } else if (Array.isArray(sessions) && sessions.length > 0 && !(Array.isArray(devices) && devices.length > 0)) {
+    // The card of such a turn shows in the session too (mode "both"), which
+    // the plugin takes only with a paired device of the approver.
+    errors.push(`${SESSION_KEY}: only with webApproverDeviceIds`);
+  }
+  if (errors.length) return { rest, id: undefined, devices: Object.freeze([]), sessions: Object.freeze([]), errors };
+  return {
+    rest, id, devices: Object.freeze([...(devices ?? [])]), sessions: Object.freeze([...(sessions ?? [])]), errors: [],
+  };
 }
 
 const isWebId = (id, senderId) => typeof senderId === "string" && (senderId === id || senderId === `${WEB_CHANNEL}:${id}`);
@@ -130,6 +156,21 @@ export function webTurn(id, config, ctx, devices = []) {
   if (!requester || typeof requester !== "object") return ctx;
   if (requester.channel !== WEB_CHANNEL) return ctx;
   if (!(id && isWebId(id, requester.senderId)) && !isListedDevice(devices, requester.deviceId)) return ctx;
+  return { ...ctx, requester: { ...requester, channel: config.approvalChannel, senderId: config.approverId } };
+}
+
+// A turn of the agent itself in a listed session (webAgentTurnSessions, see
+// above), as a turn of the approver, for a promptTools tool only. A requester
+// with any sender ID or device field (even null or empty), on another
+// channel, or in another session, and any other tool: the context is
+// returned as it is.
+export function agentTurn(sessions, config, ctx, toolName) {
+  if (!sessions?.length || !config || !(config.promptTools instanceof Set)) return ctx;
+  if (typeof toolName !== "string" || !config.promptTools.has(toolName)) return ctx;
+  const requester = ctx?.requester;
+  if (!requester || typeof requester !== "object" || requester.channel !== WEB_CHANNEL) return ctx;
+  if (requester.senderId !== undefined || requester.deviceId !== undefined) return ctx;
+  if (typeof ctx.sessionKey !== "string" || !sessions.includes(ctx.sessionKey)) return ctx;
   return { ...ctx, requester: { ...requester, channel: config.approvalChannel, senderId: config.approverId } };
 }
 
@@ -271,6 +312,9 @@ const configSchema = {
       webApproverDeviceIds: {
         type: "array", maxItems: MAX_DEVICES, items: { type: "string", minLength: 1, maxLength: 256, pattern: DEVICE_ID.source },
       },
+      webAgentTurnSessions: {
+        type: "array", maxItems: MAX_SESSIONS, items: { type: "string", minLength: 1, maxLength: 271, pattern: SESSION_ID.source },
+      },
       timeoutMs: { type: "integer", minimum: 1, maximum: 600000 },
       mcpUrl: { type: "string" },
       mcpKeyEnv: { type: "string" },
@@ -311,7 +355,8 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         const errors = await checkServerRoutes(api.config?.mcp?.servers, parsed.config, lookup);
         if (errors.length === 0) {
           state = { config: parsed.config };
-          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines${web.id || web.devices.length ? ", with a web approver" : ""}`);
+          api.logger?.info?.(`${PLUGIN_ID}: loaded, ${parsed.config.readList.size} read lines${web.id || web.devices.length ? ", with a web approver" : ""}${
+            web.sessions.length ? ", with agent turns in listed sessions" : ""}`);
           return;
         }
         state = { errors };
@@ -330,7 +375,8 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
       api.on("before_tool_call", (event, ctx) => {
         let decision;
         try {
-          decision = explainRefusal(safeDecide(state, event, webTurn(web.id, state.config, ctx, web.devices)), event?.toolName, ctx,
+          decision = explainRefusal(safeDecide(state, event,
+            webTurn(web.id, state.config, agentTurn(web.sessions, state.config, ctx, event?.toolName), web.devices)), event?.toolName, ctx,
             web.id, web.devices);
         } catch (err) {
           decision = { block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` };
