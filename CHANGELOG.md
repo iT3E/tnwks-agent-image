@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.17.0 - 2026-12-05
+
+### Added
+
+* skill workshop in sandboxed runs: a pod with TNWKS_SKILL_WORKSHOP_SANDBOXED=1 gets the skill_workshop tool and the background review in its sandboxed runs; unset, the product behaves as released
+
 ## v0.16.1 - 2026-12-05
 
 ### Fixed
