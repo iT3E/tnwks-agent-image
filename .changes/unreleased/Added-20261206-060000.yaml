@@ -1,0 +1,3 @@
+kind: Added
+body: 'skill workshop review per chat: a pod with TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1 starts a background review when its own chat is idle, not only when the whole gateway is; unset, the product behaves as released'
+time: 2026-12-06T06:00:00.000000+00:00

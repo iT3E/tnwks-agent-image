@@ -4,6 +4,7 @@
 !official-plugins.txt
 !image/install-official-plugins
 !image/patch-skill-workshop-sandbox.mjs
+!image/patch-skill-workshop-review-idle.mjs
 !plugins/host-approval/*.js
 !plugins/host-approval/*.json
 !plugins/host-approval/test/*.test.js

@@ -9,6 +9,9 @@ first, on a workstation and in CI.
 - The image holds nothing of a trust domain: no config, no state, no archive.
 - The skill workshop check of the product is patched: a sandboxed run gets
   skill_workshop only with TNWKS_SKILL_WORKSHOP_SANDBOXED=1.
+- The skill workshop review wait of the product is patched: given the key of
+  a chat and with TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1 it asks that chat
+  only, and the review timer passes the key.
 - The official plugins step installs each plugin of official-plugins.txt
   with no network, as a verified official install, again at each run. It
   replaces changed code and a changed install record, and it stops the start
@@ -237,6 +240,31 @@ class ImageContract(unittest.TestCase):
         )
         out = json.loads(in_image("-e", script, entrypoint="node").stdout)
         self.assertEqual(out, {"unset": True, "host": False, "set": False})
+
+    def test_skill_workshop_review_idle_switch(self):
+        # The patched review wait of the product: no run is active in the
+        # image, a key changes nothing with the var unset, and with the var set
+        # the product function of the key answers. The timer passes the key.
+        script = (
+            "const fs = require('fs');"
+            "const [host, timer] = fs.readFileSync('/opt/openclaw/skill-workshop-review-idle.patched', 'utf8').trim().split('\\n');"
+            "import(host).then(async m => {"
+            "const f = Object.values(m).find(v => v && v.name === 'hasActiveSessionRuns');"
+            "const out = {};"
+            "delete process.env.TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION;"
+            "out.none = await f();"
+            "out.unset = await f('agent:test:dashboard:review');"
+            "process.env.TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION = '1';"
+            "out.set = await f('agent:test:dashboard:review');"
+            "out.perKey = String(f).includes('isSessionRunActiveForKey');"
+            "out.timer = fs.readFileSync(timer, 'utf8').includes('.candidate?.source?.sessionKey);');"
+            "console.log(JSON.stringify(out));"
+            "});"
+        )
+        out = json.loads(in_image("-e", script, entrypoint="node").stdout)
+        self.assertEqual(
+            out, {"none": False, "unset": False, "set": False, "perKey": True, "timer": True}
+        )
 
     def test_nothing_of_a_trust_domain(self):
         # No file in the state, archive and config paths of the user, and no
