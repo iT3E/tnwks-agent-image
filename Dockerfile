@@ -181,6 +181,16 @@ COPY image/patch-skill-workshop-sandbox.mjs /tmp/patch-skill-workshop-sandbox.mj
 RUN node /tmp/patch-skill-workshop-sandbox.mjs /app/dist \
  && rm /tmp/patch-skill-workshop-sandbox.mjs
 
+# The background review of the skill workshop waits only for its own chat
+# when the pod sets TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1, not for every
+# run of the gateway. With the var unset the product behaves as released. The
+# step stops the build when it does not find each of its two places exactly
+# once, and it checks the patched wait (README.md, "The skill workshop review
+# and other chats").
+COPY image/patch-skill-workshop-review-idle.mjs /tmp/patch-skill-workshop-review-idle.mjs
+RUN node /tmp/patch-skill-workshop-review-idle.mjs /app/dist \
+ && rm /tmp/patch-skill-workshop-review-idle.mjs
+
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="tnwks-agent-image" \

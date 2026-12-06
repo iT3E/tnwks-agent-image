@@ -32,6 +32,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | OpenShell client certificate | `ca.crt`, `tls.crt` and `tls.key` in `/home/node/.config/openshell/gateways/<endpoint>/mtls/`. `<endpoint>` is the `gatewayEndpoint` of the plugin config with each `:` and `/` as `_`: for `https://openshell.<ns>.svc.cluster.local:8080` it is `https___openshell.<ns>.svc.cluster.local_8080` |
 | Env, set by the pod | `XDG_CACHE_HOME=/home/node/.openclaw/.cache` |
 | Env, optional | `TNWKS_SKILL_WORKSHOP_SANDBOXED=1` gives sandboxed runs the `skill_workshop` tool and the background review of the workshop. Unset, the product behaves as released ("The skill workshop in sandboxed runs") |
+| Env, optional | `TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1` lets a background review of the workshop start when its own chat is idle, while other chats of the gateway still run. Unset, the review waits until no run is active on the gateway, as released ("The skill workshop review and other chats") |
 | Env, secret | `OPENCLAW_GATEWAY_TOKEN` (the gateway), `LITELLM_API_KEY` (the model gateway, named in the config as `${LITELLM_API_KEY}`), `TELEGRAM_BOT_TOKEN` (the Telegram channel), `BRAVE_API_KEY` (the Brave provider of `web_search`, read from the env by the plugin, not named in the config). Each other private value of the config is a `${NAME}` in the config and an env var from a Secret |
 
 The product runs `openclaw doctor --fix` in its own entrypoint script, and
@@ -68,6 +69,33 @@ behaves as released, so a pod opts in on its own.
   needs a person. It then checks the patched code both ways, and writes the
   path of the file it changed to `/opt/openclaw/skill-workshop-sandbox.patched`
   for the image test.
+
+## The skill workshop review and other chats
+
+The product queues a background review of a chat after 10 model iterations
+and starts it 30 s after the last turn of that chat, but only when no run
+is active anywhere on the gateway. With several chats in long tool loops
+that moment rarely comes, and a restart of the pod drops the queued review.
+The image changes the wait (`image/patch-skill-workshop-review-idle.mjs`, in
+the last stage of the Dockerfile): a pod with
+`TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1` starts the review when its own
+chat has no active run, whatever the other chats do. With the var unset,
+the product behaves as released.
+
+- Two places change: the review timer passes the session key of the
+  reviewed chat, and `hasActiveSessionRuns` of the host runtime, given a key
+  and with the var set, answers with `isSessionRunActiveForKey` of the
+  product. Called with no key, it counts every run as released.
+- What stays: one review at a time on the gateway, 30 s of quiet in the
+  chat after its last turn (each later turn restarts the wait), and the
+  backoff of all reviews after a rate limit of the model.
+- The cost: a review is one more model run, and it can now run while
+  another chat runs, on the same model gateway.
+- The step stops the build when it does not find each place exactly once
+  in `/app/dist`, so a product update that moves or changes one fails CI
+  and needs a person. It then checks the patched wait, and writes the paths
+  of the two files it changed to
+  `/opt/openclaw/skill-workshop-review-idle.patched` for the image test.
 
 ## The official plugins
 
