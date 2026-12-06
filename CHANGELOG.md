@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.18.0 - 2026-12-06
+
+### Added
+
+* skill workshop review per chat: a pod with TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1 starts a background review when its own chat is idle, not only when the whole gateway is; unset, the product behaves as released
+
 ## v0.17.0 - 2026-12-05
 
 ### Added
