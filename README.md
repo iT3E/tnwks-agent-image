@@ -24,7 +24,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | State directory | `/home/node/.openclaw`: the state volume, `subPath: state`. The workspace is `/home/node/.openclaw/workspace` |
 | Archive directory | `/home/node/.openclaw-archives`: the same volume, `subPath: archives`. It is outside the state directory, so the sandbox plugin never copies it |
 | Port | 18789, on loopback. `/healthz` and `/readyz` answer on it |
-| Plugin paths | `/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox` and `/opt/openclaw/plugins/node_modules/@openclaw/signal`. The config names them in `plugins.load.paths` |
+| Plugin paths | `/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox`, `/opt/openclaw/plugins/node_modules/@openclaw/signal` and `/opt/openclaw/plugins/node_modules/@obviyus/better-prompt`. The config names them in `plugins.load.paths`. better-prompt reads a copy of the chat, so its entry needs `hooks.allowConversationAccess: true` ("The ClawHub plugins") |
 | Host approval plugin | `/opt/openclaw/local-plugins/host-approval`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and gives its config in `plugins.entries.host-approval`, whose `enabled` is the control of its load ("The host approval plugin") |
 | Pause plugin | `/opt/openclaw/local-plugins/pause`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and may give its config in `plugins.entries.pause`, whose `enabled` is the control of its load ("The pause plugin") |
 | Official plugins | `brave` (the Brave provider of `web_search`). The official plugins step installs it in the state directory. The config enables it in `plugins.entries` and does not name a path for it ("The official plugins") |
@@ -159,6 +159,32 @@ Make `state` and `archives` on the volume, and the `/tmp` directory, as
 uid 1000 first (an init container), or the gateway can not write to them. The pod of the tool test
 does this ([`tests/kind/manifests.py`](tests/kind/manifests.py)).
 
+## The ClawHub plugins
+
+A plugin that is on ClawHub only, not on the npm registry, goes in
+[`clawhub-plugins.txt`](clawhub-plugins.txt): its package, its version and
+the sha256 of its ClawHub artifact (the npm-pack tarball,
+`package.artifact.sha256` of `https://clawhub.ai/api/v1/packages/<package>`).
+The build downloads the artifact of that version from
+`/api/v1/packages/<package>/versions/<version>/artifact/download`, stops
+when the sha256 differs, and installs it in `/opt/openclaw/plugins` with the
+plugins of `plugins.txt`. The tarball stays in
+`/opt/openclaw/plugins/clawhub`, and the lock file names it.
+
+`openclaw plugins install clawhub:...` in the pod is no way in: it would
+write an install record to the state database, and the official plugins
+step stops the start for an install record of a plugin that
+`official-plugins.txt` does not name. The config names a ClawHub plugin in
+`plugins.load.paths`, like a plugin of `plugins.txt`.
+
+- **better-prompt** (`@obviyus/better-prompt`,
+  [source](https://github.com/obviyus/openclaw-better-prompt)): the Better
+  button of the Control UI composer. It forks the chat read-only to deepen a
+  draft, so the product refuses it the chat until the config grants
+  `plugins.entries.better-prompt.hooks.allowConversationAccess: true`. It
+  needs OpenClaw 2026.11.11 or later, and `read` and `ls` in the tool policy
+  of the chat.
+
 ## What is in it
 
 - **The product:** `ghcr.io/openclaw/openclaw` at a release and its digest
@@ -172,6 +198,9 @@ does this ([`tests/kind/manifests.py`](tests/kind/manifests.py)).
 - **The plugins:** each npm package of `plugins.txt`, at the release of the
   product. The build installs them in `/opt/openclaw/plugins`, read only.
   The agent can not install a plugin.
+- **The ClawHub plugins:** each plugin of `clawhub-plugins.txt`, at its
+  version and the sha256 of its artifact, in `/opt/openclaw/plugins` too
+  ("The ClawHub plugins").
 - **The official plugins:** each npm package of `official-plugins.txt`, at
   the release of the product, in the npm cache `/opt/openclaw/npm-cache`,
   and the official plugins step that installs them ("The official
@@ -465,6 +494,7 @@ tests on one release. The rule goes at M4.
 | Pin | Where | Update |
 | --- | --- | --- |
 | OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. Held until M4 of effort 0007: each update waits for an approval on the Renovate Dashboard |
+| The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
 | kind, helm, kubectl | [`tests/kind/up.sh`](tests/kind/up.sh), a version and a sha256 each | By hand, from the checksum file of each release. Renovate does not read files under `tests/` |
