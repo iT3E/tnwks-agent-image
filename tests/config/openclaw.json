@@ -44,6 +44,7 @@
   },
   "plugins": {
     "allow": [
+      "better-prompt",
       "brave",
       "diagnostics-otel",
       "memory-core",
@@ -53,10 +54,17 @@
     "load": {
       "paths": [
         "/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox",
-        "/opt/openclaw/plugins/node_modules/@openclaw/signal"
+        "/opt/openclaw/plugins/node_modules/@openclaw/signal",
+        "/opt/openclaw/plugins/node_modules/@obviyus/better-prompt"
       ]
     },
     "entries": {
+      "better-prompt": {
+        "enabled": true,
+        "hooks": {
+          "allowConversationAccess": true
+        }
+      },
       "openshell": {
         "enabled": true,
         "config": {
