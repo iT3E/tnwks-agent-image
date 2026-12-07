@@ -1,0 +1,3 @@
+kind: Changed
+body: 'OpenShell 0.1.10: the sandbox anchor comes from quay.io/ai-openshell/sandbox and the CLI from the ai-openshell/openshell release (both moved at 0.1.10), and the test cluster installs the chart from oci://quay.io/ai-openshell/charts/openshell. The 0.1.10 CLI can configure a github-app provider, for GitHub App tokens that the gateway mints.'
+time: 2026-12-07T06:20:00.000000000Z
