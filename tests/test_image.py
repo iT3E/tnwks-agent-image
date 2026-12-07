@@ -4,6 +4,8 @@ first, on a workstation and in CI.
 - The user, the entrypoint and the command of the image contract.
 - The OpenShell CLI is the release of the anchor stage of the Dockerfile.
 - Each plugin of plugins.txt is installed at the release of the product.
+- Each plugin of clawhub-plugins.txt is installed at its version, and the
+  image keeps its ClawHub artifact with the sha256 of the list.
 - The npm cache holds each package of official-plugins.txt at the release of
   the product.
 - The image holds nothing of a trust domain: no config, no state, no archive.
@@ -53,6 +55,17 @@ def plugin_names():
         if line:
             names.append(line)
     return names
+
+
+def clawhub_plugins():
+    """The lines of clawhub-plugins.txt, as {npm package: [version, sha256]}."""
+    plugins = {}
+    for line in (REPO / "clawhub-plugins.txt").read_text().splitlines():
+        line = line.split("#", 1)[0].strip()
+        if line:
+            package, version, sha256 = line.split()
+            plugins[package] = [version, sha256]
+    return plugins
 
 
 def official_plugins():
@@ -205,6 +218,24 @@ class ImageContract(unittest.TestCase):
             self.assertEqual(
                 version, out["product"], f"{name} is not at the release of the product"
             )
+
+    def test_clawhub_plugins_at_their_pins(self):
+        plugins = clawhub_plugins()
+        self.assertTrue(plugins, "clawhub-plugins.txt names no plugin")
+        script = (
+            "const fs = require('fs');"
+            "const crypto = require('crypto');"
+            "const sha = f => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');"
+            "const out = {};"
+            f"for (const n of {json.dumps(sorted(plugins))}) {{"
+            f"const v = JSON.parse(fs.readFileSync('{PLUGIN_DIR}/' + n + '/package.json', 'utf8')).version;"
+            "const tgz = '/opt/openclaw/plugins/clawhub/' + n.replace(/^@/, '').replace('/', '-') + '-' + v + '.tgz';"
+            "out[n] = [v, sha(tgz)];"
+            "}"
+            "console.log(JSON.stringify(out));"
+        )
+        out = json.loads(in_image("-e", script, entrypoint="node").stdout)
+        self.assertEqual(out, plugins)
 
     def test_official_plugins_in_the_npm_cache(self):
         version = in_image(
@@ -414,7 +445,13 @@ class GatewayStarts(unittest.TestCase):
             "exec", self.name, "node", "/app/openclaw.mjs", "plugins", "list", "--json"
         ).stdout
         plugins = {p["id"]: p for p in json.loads(out[out.index("{") :])["plugins"]}
-        for plugin_id in ("openshell", "signal", "brave", "diagnostics-otel"):
+        for plugin_id in (
+            "openshell",
+            "signal",
+            "brave",
+            "diagnostics-otel",
+            "better-prompt",
+        ):
             self.assertIn(plugin_id, plugins)
             self.assertEqual(plugins[plugin_id]["status"], "loaded", plugin_id)
         self.assertEqual(
