@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.20.0 - 2026-12-07
+
+### Added
+
+* ClawHub plugins: clawhub-plugins.txt pins a plugin that is on ClawHub only by version and artifact sha256; the build downloads, checks and installs it in /opt/openclaw/plugins. First one: better-prompt 0.2.3 (the Better button of the Control UI composer), at /opt/openclaw/plugins/node_modules/@obviyus/better-prompt
+
 ## v0.19.0 - 2026-12-07
 
 ### Changed
