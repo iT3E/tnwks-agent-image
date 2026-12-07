@@ -1,8 +1,8 @@
 # syntax=docker/dockerfile:1
 
 # The derived image of the tnwks agent platform: OpenClaw at one release, the
-# OpenShell CLI, the plugins of plugins.txt, and the npm cache of the plugins
-# of official-plugins.txt. One image serves the agent
+# OpenShell CLI, the plugins of plugins.txt and clawhub-plugins.txt, and the
+# npm cache of the plugins of official-plugins.txt. One image serves the agent
 # pod of each trust domain. Nothing of a trust domain is in it: no config, no
 # workspace, no state and no secret. Those come from the ops repository and
 # from the state volume at run time. README.md has the image contract.
@@ -50,17 +50,35 @@ RUN --mount=type=bind,from=openshell-release,source=/openshell-sandbox,target=/t
 # Each package of plugins.txt, at the release of the product. The npm
 # registry does not let a version change after it is published. The lock
 # file of the install stays in the image as the record of each package.
+# Each plugin of clawhub-plugins.txt comes from ClawHub at its own version:
+# the build downloads its artifact, the npm-pack tarball, stops when its
+# sha256 is not the one of the list, and installs it with the others. The
+# tarballs stay in /opt/openclaw/plugins/clawhub, which the lock file names.
 FROM product AS plugins
 USER root
-COPY plugins.txt /tmp/plugins.txt
+COPY plugins.txt clawhub-plugins.txt /tmp/
 RUN set -eu; \
     version="$(node -p "require('/app/package.json').version")"; \
     specs="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' /tmp/plugins.txt | grep -v '^$' | sed "s/\$/@${version}/")"; \
-    mkdir -p /opt/openclaw/plugins; \
+    mkdir -p /opt/openclaw/plugins/clawhub; \
     cd /opt/openclaw/plugins; \
+    sed -e 's/#.*//' /tmp/clawhub-plugins.txt | while read -r package pversion sha256; do \
+        [ -n "${package}" ] || continue; \
+        file="clawhub/$(printf '%s' "${package}" | sed -e 's/^@//' -e 's|/|-|')-${pversion}.tgz"; \
+        node -e 'const [p, v, f] = process.argv.slice(1); \
+          const u = "https://clawhub.ai/api/v1/packages/" + encodeURIComponent(p) + \
+            "/versions/" + encodeURIComponent(v) + "/artifact/download"; \
+          fetch(u).then(async (r) => { \
+            if (!r.ok) throw new Error(u + ": HTTP " + r.status); \
+            require("fs").writeFileSync(f, Buffer.from(await r.arrayBuffer())); \
+          }).catch((e) => { console.error(String(e)); process.exit(1); });' \
+          "${package}" "${pversion}" "${file}"; \
+        printf '%s  %s\n' "${sha256}" "${file}" | sha256sum -c -; \
+    done; \
+    clawhub="$(find clawhub -name '*.tgz' | sort | sed 's|^|./|')"; \
     printf '{"name":"tnwks-agent-plugins","private":true}\n' > package.json; \
     npm install --omit=dev --omit=peer --ignore-scripts --no-audit --no-fund \
-      --save-exact --cache /tmp/npm-cache ${specs}; \
+      --save-exact --cache /tmp/npm-cache ${specs} ${clawhub}; \
     rm -rf /tmp/npm-cache; \
     ln -s /app node_modules/openclaw; \
     chmod -R a+rX,go-w /opt/openclaw/plugins
