@@ -24,7 +24,7 @@ FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c2
 
 # The update check of the host approval plugin (tests/host-approval-check).
 # The central MCP gateway, at the pin of the ops repository.
-FROM cr.agentgateway.dev/agentgateway:v1.7.0@sha256:60216aafb03d37f94e952ff3d51d2f630a65b10ecaebdc0a864882f92610c45b AS mcp-gateway
+FROM cr.agentgateway.dev/agentgateway:v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695 AS mcp-gateway
 
 # The base of the fake Linux host of the check (tests/host-approval-check/sshd).
 FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc AS sshd-base
