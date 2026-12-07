@@ -1,0 +1,18 @@
+# The ClawHub plugins: the OpenClaw plugins that the image holds and that are
+# on ClawHub only, not on the npm registry. Each one has a version of its own,
+# not the release of the product. One plugin for each line: its package, its
+# version and the sha256 of its ClawHub artifact (the npm-pack tarball), as
+# https://clawhub.ai/api/v1/packages/<package> gives it under
+# package.artifact.sha256.
+#
+# The build downloads the artifact of that version and stops when its sha256
+# is not this one. Renovate does not read this file: an update is a new
+# version and sha256 by hand, after a look at the source diff of the release.
+#
+# The plugin id, which the config names, is in the comment.
+
+# better-prompt: the Better button of the Control UI composer. It deepens a
+# draft on a read-only fork of the chat (needs conversation access in the
+# config). Source: github.com/obviyus/openclaw-better-prompt, tag v0.2.3,
+# commit ca60c94021296b91152eefe4d0639fe56025e9c5.
+@obviyus/better-prompt 0.2.3 f96ad98e4b7e46da6c157b8d9b42febcd62144139f5172ad5569ba5f44a46a63
