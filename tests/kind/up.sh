@@ -102,7 +102,7 @@ kx -n agent-sandbox-system rollout status deploy/agent-sandbox-controller --time
 step "OpenShell $openshell_version (chart, gateway, supervisor; sandbox runtime $(digest_of "$anchor"))"
 kx create namespace openshell
 kx label namespace openshell pod-security.kubernetes.io/warn=restricted
-hx install openshell oci://ghcr.io/nvidia/openshell/helm-chart --version "$openshell_version" \
+hx install openshell oci://quay.io/ai-openshell/charts/openshell --version "$openshell_version" \
   --namespace openshell \
   --set server.telemetryEnabled=false \
   --set sandboxRuntime.image.digest="$(digest_of "$anchor")" \
