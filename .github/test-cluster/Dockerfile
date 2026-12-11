@@ -17,7 +17,7 @@ FROM kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc
 FROM registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.13@sha256:28496b7eae1e878f19e66e268906da2b1d029701ef684ac3bd6514f124a3715d AS agent-sandbox-controller
 
 # The trace collector of the trace test. It prints each span to its log.
-FROM otel/opentelemetry-collector:0.139.0@sha256:8ac5df2a931e9264667b236d65bf7591fa4ba633a7a634e6caa2f0a4fc549c07 AS collector
+FROM otel/opentelemetry-collector:0.167.0@sha256:5aa3a4501ec3748a48ec7bc1558ce8803d8250f3f859cd8fbc789f3f771dac83 AS collector
 
 # The image of each sandbox of the test, and of the mock model server.
 FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python
