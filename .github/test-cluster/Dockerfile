@@ -20,7 +20,7 @@ FROM registry.k8s.io/agent-sandbox/agent-sandbox-controller:v1.0.13@sha256:28496
 FROM otel/opentelemetry-collector:0.139.0@sha256:8ac5df2a931e9264667b236d65bf7591fa4ba633a7a634e6caa2f0a4fc549c07 AS collector
 
 # The image of each sandbox of the test, and of the mock model server.
-FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python
+FROM docker.io/library/python:3.15-slim@sha256:b70a7fb3e60ceaf202ec9643be7d05cfddd334840ec58c54cda64242d743e41d AS python
 
 # The update check of the host approval plugin (tests/host-approval-check).
 # The central MCP gateway, at the pin of the ops repository.
