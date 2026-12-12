@@ -21,4 +21,4 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: iT3E/github-workflows/.github/workflows/labeler.yaml@bb4cd39e4e510d037ca368113edeafaaa4103d49 # v1.10.2
+    uses: iT3E/github-workflows/.github/workflows/labeler.yaml@ec8218c76dde00d55ebdab170fe6b407f1b0f828 # v1.13.3
