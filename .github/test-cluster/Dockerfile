@@ -31,4 +31,4 @@ FROM alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6
 
 # The host server: the released image of tnwks-host-mcp, at its tag and
 # digest (ssh-mcp v2.26.0, the pin of the ops repository).
-FROM ghcr.io/it3e/tnwks-host-mcp:0.1.0@sha256:8c17e38459ed4c7bc11f967c40e73a7994a5f2bc5cac7c451a4a3f327d8909d6 AS host-mcp
+FROM ghcr.io/it3e/tnwks-host-mcp:0.2.3@sha256:974ec8c6eae03fe9fb63d4028bd48cca54469c464c5e73b7ed84cc3f18be39eb AS host-mcp
