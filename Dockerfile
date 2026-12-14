@@ -19,7 +19,7 @@ FROM ghcr.io/openclaw/openclaw:2026.12.1@sha256:0085050fc72d6c4388e1369d189e849a
 # chart of the same release. So one Renovate update moves all three.
 # From 0.1.10 OpenShell publishes its images on quay.io/ai-openshell and its
 # releases on github.com/ai-openshell/openshell.
-FROM quay.io/ai-openshell/sandbox:0.1.10@sha256:32464032861d3efa30259099a6a9c5541f6b3a5b6bef4eb273d70a7e5d7e994d AS openshell-release
+FROM quay.io/ai-openshell/sandbox:0.1.12@sha256:df6123b3de3b546e669165facec25e66fd949da08ba458effb90e48746f20362 AS openshell-release
 
 # ---- the OpenShell CLI ----
 # The OpenClaw plugin calls the CLI to make a sandbox and to reach it over SSH.
