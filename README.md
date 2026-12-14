@@ -485,15 +485,12 @@ The agent config in ops loads it with `plugins.load.paths` (that path), and
 
 ## The pins and their updates
 
-Renovate uses the presets of the app template, and one rule of this
-repository: until milestone M4 of effort 0007 in tnwks-coe, each OpenClaw
-update waits for an approval on the Renovate Dashboard
-([`.github/renovate.json5`](.github/renovate.json5)). The effort builds and
-tests on one release. The rule goes at M4.
+Renovate uses the presets of the app template and no rule of this
+repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. Held until M4 of effort 0007: each update waits for an approval on the Renovate Dashboard |
+| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
