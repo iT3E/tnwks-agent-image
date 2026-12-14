@@ -267,10 +267,12 @@ The rows of the Control UI path start the gateway in the trusted proxy
 form of the main agent in ops, behind a fake ingress that sets the one
 signed-in user, with a browser device of the Control UI (the gateway
 client of the product, with the scopes and capabilities that the UI asks
-for). They check that the device gets the four default scopes and no admin
-scope, that a web turn finds and calls no host tool, and that a card in the
-direct chat of the approver is not on the device, before and after his no
-there. No host write runs.
+for). The device gets the auto-approve scopes of ops (read, write and
+questions: no approvals and no admin scope). They check that a web turn
+finds and calls no host tool, that the device cannot list a card in the
+direct chat of the approver, and that it cannot decide it: its allow-once
+is refused, the card stays pending, and after his no there no host write
+runs.
 `bin/image-test` runs it in CI under the Build check, and on a workstation
 with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes.
 

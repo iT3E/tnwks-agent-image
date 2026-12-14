@@ -13,16 +13,22 @@
 //   {"chat": ...} or {"chat_error"}      the answer of each chat.send
 //   {"list": [...]} or {"list_error"}    the ids of plugin.approval.list, each POLL_MS
 //   {"event": name, "id": ...}           each approval event the device gets
+//   {"resolve": id} or {"resolve_error"} the answer of each plugin.approval.resolve
+//
+// A resolve: the check writes a JSON list of {id, decision} to RESOLVE_FILE
+// (docker exec); the next poll reads it once and asks for each.
 //
 // Env: URL, ORIGIN, SESSION (the session key of the web chat), MESSAGES (a
 // JSON list, each sent once with chat.send, GAP_MS apart), POLL_MS.
 
 import { randomUUID } from "node:crypto";
+import { readFileSync, unlinkSync } from "node:fs";
 import { GatewayClient } from "openclaw/plugin-sdk/gateway-runtime";
 
 const env = process.env;
 const say = (obj) => console.log(JSON.stringify(obj));
 const session = env.SESSION || "main";
+const RESOLVE_FILE = "/tmp/resolve.json";
 const SCOPES = ["operator.admin", "operator.read", "operator.write", "operator.approvals", "operator.questions",
   "operator.pairing"];
 const CAPS = ["agent-kind", "approvals", "task-suggestions", "terminal-offset-seq", "terminal-session-metadata",
@@ -39,6 +45,21 @@ async function afterHello() {
       say({ list: (Array.isArray(list) ? list : []).map((a) => a.id) });
     } catch (err) {
       say({ list_error: String(err?.message || err) });
+    }
+    let asks = null;
+    try {
+      asks = JSON.parse(readFileSync(RESOLVE_FILE, "utf8"));
+      unlinkSync(RESOLVE_FILE);
+    } catch {
+      asks = null;
+    }
+    for (const ask of Array.isArray(asks) ? asks : []) {
+      try {
+        const r = await client.request("plugin.approval.resolve", { id: ask.id, decision: ask.decision });
+        say({ resolve: ask.id, decision: ask.decision, result: r ?? null });
+      } catch (err) {
+        say({ resolve_error: String(err?.message || err), id: ask.id, decision: ask.decision });
+      }
     }
   };
   await poll();

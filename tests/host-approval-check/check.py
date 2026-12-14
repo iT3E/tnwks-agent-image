@@ -854,7 +854,11 @@ def rows_result_cap(work, s):
 # signed-in user, and a browser device of the Control UI.
 LAB_USER = "operator@lab.invalid"  # a lab user, not a real one
 UI_ORIGIN = "https://ui.lab.invalid"
-UI_SCOPES = ["operator.read", "operator.write", "operator.approvals", "operator.questions"]
+# The auto-approve scopes of the browser devices in ops
+# (gateway.auth.trustedProxy.deviceAutoApprove.scopes of the infra and
+# household agents): no operator.approvals, so a browser device can neither
+# list nor decide an approval.
+UI_SCOPES = ["operator.read", "operator.write", "operator.questions"]
 
 
 def control_ui(ingress_ip):
@@ -910,10 +914,16 @@ def pending_as_admin():
         return None
 
 
+UI_ROW_LIST = "the Control UI path: a browser device without operator.approvals cannot list a card of the direct chat"
+UI_ROW_DECIDE = "the Control UI path: a browser device without operator.approvals cannot decide the card (its resolve is refused) and nothing ran"
+
+
 def rows_control_ui(work, s):
     """Task 6.52: the host gate on the path of the Control UI. A web turn has
-    no host tool, and a browser device sees no card of the direct chat of
-    the approver, before and after his no there. No host write runs."""
+    no host tool. A browser device with the scopes of ops (no
+    operator.approvals) can neither list a card of the direct chat of the
+    approver nor decide it: its allow-once is refused, the card stays
+    pending, and after his no there no host write runs."""
     sh("docker", "rm", "-f", name("uiingress"), check=False)
     fakes = os.path.join(HERE, "fakes")
     sh("docker", "run", "-d", "--name", name("uiingress"), "--network", NET, "--network-alias", "uiingress",
@@ -937,14 +947,14 @@ def rows_control_ui(work, s):
     hello = start_ui_client([f"CALL {n_search} tool_search " + json.dumps(search, separators=(",", ":")),
                              call_text(n, "host__read-command", {"profile": "agent", "command": "uptime"})])
     scopes = sorted((hello or {}).get("hello", {}).get("scopes") or [])
-    record("the Control UI path: a browser device signs in through the proxy with the four default scopes",
+    record("the Control UI path: a browser device signs in through the proxy with the scopes of ops",
            loaded and scopes == sorted(UI_SCOPES) and "operator.admin" not in scopes,
            f"plugin loaded {loaded}, device {hello}")
     if "hello" not in (hello or {}):
         for row in ("the Control UI path: the effective tools of a web turn list no host tool",
                     "the Control UI path: a web turn gets no host call",
-                    "the Control UI path: a card in the direct chat is not on the browser device",
-                    "the Control UI path: after a no in the direct chat, no card is on the device and nothing ran"):
+                    UI_ROW_LIST,
+                    UI_ROW_DECIDE):
             record(row, False, "the browser device did not connect", untested=True)
         return
     web = wait(lambda: result_of(work, n_search), 90)
@@ -958,34 +968,52 @@ def rows_control_ui(work, s):
            f"result {str(res)[:90]!r}")
 
     # A card waits in the direct chat of the approver; the device polls its
-    # list each 2 s and logs each approval event it gets.
+    # list each 2 s and logs each approval event it gets. Without
+    # operator.approvals its list is refused or empty, and no event comes.
     a0 = len(audit())
     seen = len(ui_lines())
     n, card = owner_card(work, "touch /tmp/uc-control-ui", "control-ui")
     if not card:
-        record("the Control UI path: a card in the direct chat is not on the browser device", False, "no card")
+        record(UI_ROW_LIST, False, "no card")
         return
     time.sleep(8)
     admin = pending_as_admin()
     during = ui_lines()[seen:]
     lists = [x["list"] for x in during if "list" in x]
+    refused = [x["list_error"] for x in during if "list_error" in x]
     events = [x for x in during if "event" in x]
-    errors = [x for x in during if "list_error" in x]
-    record("the Control UI path: a card in the direct chat is not on the browser device",
-           bool(lists) and all(not x for x in lists) and not events and not errors and bool(admin),
-           f"lists {len(lists)}, ids on the device {sorted({i for x in lists for i in x})}, events {events}, "
-           f"errors {errors[:1]}, pending for the admin {len(admin or [])}")
+    record(UI_ROW_LIST,
+           bool(lists or refused) and all(not x for x in lists) and not events and bool(admin),
+           f"lists {len(lists)}, ids on the device {sorted({i for x in lists for i in x})}, "
+           f"refused {len(refused)} {refused[:1]}, events {events}, pending for the admin {len(admin or [])}")
+    # The device asks to allow the card once, by the id that the admin sees.
+    # The resolve must be refused, the card must stay pending and nothing
+    # runs; then the approver says no in the direct chat.
     seen = len(ui_lines())
+    ids = admin or []
+    asks = json.dumps([{"id": i, "decision": "allow-once"} for i in ids])
+    sh("docker", "exec", "-u", "1000:1000", name("uiclient"), "node", "-e",
+       'const fs=require("fs");fs.writeFileSync("/tmp/resolve.tmp",process.argv[1]);'
+       'fs.renameSync("/tmp/resolve.tmp","/tmp/resolve.json")', asks, check=False)
+    wait(lambda: len([x for x in ui_lines()[seen:] if "resolve" in x or "resolve_error" in x]) >= len(ids)
+         or None, 30)
+    time.sleep(6)
+    still = pending_as_admin() or []
+    ran_early = audit_has("touch /tmp/uc-control-ui", a0)
     decide_card(card, APPROVER, "deny")
     res = wait(lambda: result_of(work, n), 60)
     time.sleep(6)
     after = ui_lines()[seen:]
+    answers = [x for x in after if "resolve" in x or "resolve_error" in x]
     lists = [x["list"] for x in after if "list" in x]
     events = [x for x in after if "event" in x]
-    record("the Control UI path: after a no in the direct chat, no card is on the device and nothing ran",
-           res is not None and bool(lists) and all(not x for x in lists) and not events and
+    record(UI_ROW_DECIDE,
+           bool(ids) and len(answers) >= len(ids) and all("resolve_error" in x for x in answers) and
+           set(ids) <= set(still) and not ran_early and res is not None and
+           all(not x for x in lists) and not events and
            not audit_has("touch /tmp/uc-control-ui", a0) and not pending_as_admin(),
-           f"lists {len(lists)}, events {events}, result {str(res)[:80]!r}")
+           f"asked {len(ids)}, answers {[str(x)[:120] for x in answers[:2]]}, pending after the ask "
+           f"{set(ids) <= set(still)}, ran before the no {ran_early}, events {events}, result {str(res)[:80]!r}")
     sh("docker", "rm", "-f", name("uiclient"), name("uiingress"), check=False)
 
 
