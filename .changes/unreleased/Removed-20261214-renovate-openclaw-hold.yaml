@@ -1,0 +1,4 @@
+---
+kind: Removed
+body: The Renovate hold on OpenClaw updates. Milestone M4 of effort 0007 in tnwks-coe is reached, so an OpenClaw update no longer waits for an approval on the Renovate Dashboard
+time: 2026-12-14T03:00:00.000000+00:00

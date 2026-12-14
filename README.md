@@ -267,10 +267,12 @@ The rows of the Control UI path start the gateway in the trusted proxy
 form of the main agent in ops, behind a fake ingress that sets the one
 signed-in user, with a browser device of the Control UI (the gateway
 client of the product, with the scopes and capabilities that the UI asks
-for). They check that the device gets the four default scopes and no admin
-scope, that a web turn finds and calls no host tool, and that a card in the
-direct chat of the approver is not on the device, before and after his no
-there. No host write runs.
+for). The device gets the auto-approve scopes of ops (read, write and
+questions: no approvals and no admin scope). They check that a web turn
+finds and calls no host tool, that the device cannot list a card in the
+direct chat of the approver, and that it cannot decide it: its allow-once
+is refused, the card stays pending, and after his no there no host write
+runs.
 `bin/image-test` runs it in CI under the Build check, and on a workstation
 with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes.
 
@@ -395,7 +397,7 @@ name no channel, sender, chat ID or session key, and no text of an answer:
 `marked a session after an answer`, and `replaced an answer without the fixed
 shape`.
 
-The hooks are the product's own (OpenClaw `2026.12.1`):
+The hooks are the product's own (OpenClaw `2026.12.10`):
 `before_tool_call` with `requireApproval` and `allowedDecisions`, and
 `tool_result_persist`, which rewrites a tool result before the product
 stores it (`docs/plugins/hooks/tool-policy.md`,
@@ -485,15 +487,12 @@ The agent config in ops loads it with `plugins.load.paths` (that path), and
 
 ## The pins and their updates
 
-Renovate uses the presets of the app template, and one rule of this
-repository: until milestone M4 of effort 0007 in tnwks-coe, each OpenClaw
-update waits for an approval on the Renovate Dashboard
-([`.github/renovate.json5`](.github/renovate.json5)). The effort builds and
-tests on one release. The rule goes at M4.
+Renovate uses the presets of the app template and no rule of this
+repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. Held until M4 of effort 0007: each update waits for an approval on the Renovate Dashboard |
+| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
