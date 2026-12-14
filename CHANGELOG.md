@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.20.1 - 2026-12-14
+
+### Fixed
+
+* Dependency updates: fix(container): update image quay.io/ai-openshell/sandbox to v0.1.12 (#61)
+
 ## v0.20.0 - 2026-12-07
 
 ### Added
