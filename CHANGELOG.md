@@ -3,6 +3,17 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.21.0 - 2026-12-14
+
+### Changed
+
+* OpenClaw 2026.12.10
+* The host approval check gives the browser device of the Control UI the auto-approve scopes of ops (no operator.approvals) and checks that it can neither list nor decide a pending approval of the direct chat, and that nothing runs
+
+### Removed
+
+* The Renovate hold on OpenClaw updates. Milestone M4 of effort 0007 in tnwks-coe is reached, so an OpenClaw update no longer waits for an approval on the Renovate Dashboard
+
 ## v0.20.1 - 2026-12-14
 
 ### Fixed

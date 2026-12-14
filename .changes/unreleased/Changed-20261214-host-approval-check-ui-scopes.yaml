@@ -1,4 +1,0 @@
----
-kind: Changed
-body: The host approval check gives the browser device of the Control UI the auto-approve scopes of ops (no operator.approvals) and checks that it can neither list nor decide a pending approval of the direct chat, and that nothing runs
-time: 2026-12-14T04:00:00.000000+00:00
