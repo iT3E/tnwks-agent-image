@@ -54,7 +54,8 @@ const isHousehold = (raw) => raw && typeof raw === "object" && raw.mode === HOUS
 //   checks), and the product drops an answer from another channel
 //   (commands.ownerAllowFrom, D137). With webApproverDeviceIds set, the
 //   product config may also show the card in the session that asked
-//   (approvals.plugin.mode "both"); the targets stay the same.
+//   (approvals.plugin.mode "both"; the targets stay the same), or show it
+//   there only (mode "session", no targets).
 // - Only a requester that the product gives counts. A web turn with no
 //   requester, and a conversation ID (channelId) or a session key, never do:
 //   the hook fails closed, as before.
