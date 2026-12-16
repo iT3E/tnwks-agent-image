@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.22.0 - 2026-12-16
+
+### Changed
+
+* The host approval plugin takes approvals.plugin.mode "session" with no targets when web approver devices are set, so each approval card shows only in the session that asked and is not also sent to the approval channel
+
 ## v0.21.0 - 2026-12-14
 
 ### Changed
