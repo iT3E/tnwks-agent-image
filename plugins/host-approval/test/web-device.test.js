@@ -365,10 +365,12 @@ test("checkProductConfig: the mode \"session\" only with allowBoth, and with no 
     const { targets, ...plugin } = PRODUCT.approvals.plugin;
     return { ...PRODUCT, approvals: { plugin: { ...plugin, mode: "session", ...extra } } };
   };
-  // Without allowBoth (no paired device of the approver) it stays refused.
-  assert.deepEqual(checkProductConfig(noTargets(), cfg), ['approvals.plugin.mode must be "targets"']);
-  assert.deepEqual(checkProductConfig(noTargets({ targets: [] }), cfg, {}, { allowBoth: false }),
-    ['approvals.plugin.mode must be "targets"']);
+  // Without allowBoth (no paired device of the approver) it stays refused,
+  // and the targets rule of the mode "targets" applies.
+  const refused = ['approvals.plugin.mode must be "targets"',
+    "approvals.plugin.targets must be the approver only, in his direct chat"];
+  assert.deepEqual(checkProductConfig(noTargets(), cfg), refused);
+  assert.deepEqual(checkProductConfig(noTargets({ targets: [] }), cfg, {}, { allowBoth: false }), refused);
   // With allowBoth: no targets key, or an empty list.
   assert.deepEqual(checkProductConfig(noTargets(), cfg, {}, { allowBoth: true }), []);
   assert.deepEqual(checkProductConfig(noTargets({ targets: [] }), cfg, {}, { allowBoth: true }), []);
