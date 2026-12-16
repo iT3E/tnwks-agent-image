@@ -338,10 +338,10 @@ test("checkProductConfig: the mode \"both\" only with allowBoth, and the targets
   assert.deepEqual(checkProductConfig(both, cfg), ['approvals.plugin.mode must be "targets"']);
   assert.deepEqual(checkProductConfig(both, cfg, {}, { allowBoth: false }), ['approvals.plugin.mode must be "targets"']);
   assert.deepEqual(checkProductConfig(both, cfg, {}, { allowBoth: true }), []);
-  for (const mode of ["session", "Both", "both ", "all", undefined, null]) {
+  for (const mode of ["Both", "both ", "Session", "session ", "all", undefined, null]) {
     assert.ok(checkProductConfig(withMode(mode), cfg).length > 0, String(mode));
     assert.deepEqual(checkProductConfig(withMode(mode), cfg, {}, { allowBoth: true }),
-      ['approvals.plugin.mode must be "targets" or "both"'], String(mode));
+      ['approvals.plugin.mode must be "targets", "both" or "session"'], String(mode));
   }
   // Under "both" the targets stay the approver only, in his direct chat.
   const targets = "approvals.plugin.targets must be the approver only, in his direct chat";
@@ -359,6 +359,43 @@ test("checkProductConfig: the mode \"both\" only with allowBoth, and the targets
     .includes("approvals.plugin.enabled must be true"));
 });
 
+test("checkProductConfig: the mode \"session\" only with allowBoth, and with no targets", () => {
+  const cfg = parseConfig(RAW).config;
+  const noTargets = (extra = {}) => {
+    const { targets, ...plugin } = PRODUCT.approvals.plugin;
+    return { ...PRODUCT, approvals: { plugin: { ...plugin, mode: "session", ...extra } } };
+  };
+  // Without allowBoth (no paired device of the approver) it stays refused,
+  // and the targets rule of the mode "targets" applies.
+  const refused = ['approvals.plugin.mode must be "targets"',
+    "approvals.plugin.targets must be the approver only, in his direct chat"];
+  assert.deepEqual(checkProductConfig(noTargets(), cfg), refused);
+  assert.deepEqual(checkProductConfig(noTargets({ targets: [] }), cfg, {}, { allowBoth: false }), refused);
+  // With allowBoth: no targets key, or an empty list.
+  assert.deepEqual(checkProductConfig(noTargets(), cfg, {}, { allowBoth: true }), []);
+  assert.deepEqual(checkProductConfig(noTargets({ targets: [] }), cfg, {}, { allowBoth: true }), []);
+  // Any target, the approver too, is refused: a card is forwarded nowhere.
+  const rule = 'approvals.plugin.targets must be empty or absent under the mode "session"';
+  for (const bad of [
+    PRODUCT.approvals.plugin.targets,
+    [{ channel: WEB_CHANNEL, to: WEB }],
+    [{ channel: "telegram", to: "-100" }],
+    {},
+    null,
+    "telegram",
+  ]) {
+    assert.deepEqual(checkProductConfig(noTargets({ targets: bad }), cfg, {}, { allowBoth: true }), [rule],
+      JSON.stringify(bad));
+  }
+  // The other rules still hold under "session".
+  assert.ok(checkProductConfig(noTargets({ enabled: false }), cfg, {}, { allowBoth: true })
+    .includes("approvals.plugin.enabled must be true"));
+  const noApprovers = { ...noTargets(), channels: { ...PRODUCT.channels,
+    telegram: { ...PRODUCT.channels.telegram, execApprovals: { enabled: true, approvers: [] } } } };
+  assert.ok(checkProductConfig(noApprovers, cfg, {}, { allowBoth: true })
+    .includes("channels.telegram.execApprovals.approvers must be the approver only"));
+});
+
 test("the plugin takes the mode \"both\" only with a device list that is not empty", async () => {
   const both = withMode("both");
   const ok = await load(RAW_DEV, both);
@@ -372,7 +409,8 @@ test("the plugin takes the mode \"both\" only with a device list that is not emp
     assert.equal(hook(ask, OWNER)?.block, true, JSON.stringify(raw));
     assert.ok(lines.some((l) => l.includes("refusing each tool call") && l.includes('mode must be "targets"')));
   }
-  // The mode "session" stays refused, with devices too.
+  // The mode "session" with the approver as a target stays refused, with
+  // devices too: under "session" a card is forwarded nowhere.
   const session = await load(RAW_DEV, withMode("session"));
   assert.equal(session.hook(ask, OWNER)?.block, true);
   assert.equal(session.hook(ask, deviceTurn(DEVICE))?.block, true);
@@ -382,6 +420,22 @@ test("the plugin takes the mode \"both\" only with a device list that is not emp
   assert.equal(extra.hook(ask, deviceTurn(DEVICE))?.block, true);
   assert.equal(extra.hook(ask, OWNER)?.block, true);
   assertNoIds([...ok.lines, ...session.lines, ...extra.lines]);
+});
+
+test("the plugin takes the mode \"session\" with no targets only with a device list that is not empty", async () => {
+  const sessionOnly = withMode("session", { targets: [] });
+  const ok = await load(RAW_DEV, sessionOnly);
+  assert.ok(ok.lines.some((l) => l.includes("loaded, 1 read lines, with a web approver")));
+  assert.equal(ok.lines.some((l) => l.includes("refusing each tool call")), false);
+  assertAsks(ok.hook, deviceTurn(DEVICE), "listed device, mode session");
+  assertAsks(ok.hook, OWNER, "owner, mode session");
+  for (const raw of [RAW, { ...RAW, webApproverId: WEB }, { ...RAW, webApproverDeviceIds: [] }]) {
+    const { hook, lines } = await load(raw, sessionOnly);
+    assert.equal(hook(read, OWNER)?.block, true, JSON.stringify(raw));
+    assert.equal(hook(ask, OWNER)?.block, true, JSON.stringify(raw));
+    assert.ok(lines.some((l) => l.includes("refusing each tool call") && l.includes('mode must be "targets"')));
+  }
+  assertNoIds(ok.lines);
 });
 
 test("the resolver of the host server never maps by device", async () => {

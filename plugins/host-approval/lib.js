@@ -137,19 +137,27 @@ export function parseConfig(raw) {
 // the approver may answer it. The plugin can not choose who answers, so it
 // checks the product config at load and refuses each call it owns if the
 // config does not hold that rule.
-// `allowBoth`: the mode "both" (the card in the session that asked too) is
-// allowed. index.js sets it only with paired devices of the approver
-// (webApproverDeviceIds), so a card in a web session is only made on a turn
-// of one of his devices; the targets stay the approver only.
+// `allowBoth`: the modes "both" (the card in the session that asked too) and
+// "session" (the card in the session that asked only) are allowed. index.js
+// sets it only with paired devices of the approver (webApproverDeviceIds),
+// so a card in a web session is only made on a turn of one of his devices.
+// Under "both" the targets stay the approver only. Under "session" there are
+// no targets: the product forwards a card nowhere, and a card of a turn on
+// the approval channel shows in his direct chat, the session that asked.
 export function checkProductConfig(productConfig, config, env = {}, { allowBoth = false } = {}) {
   const errors = [];
   const plugin = productConfig?.approvals?.plugin;
   if (!plugin || plugin.enabled !== true) errors.push("approvals.plugin.enabled must be true");
-  if (plugin?.mode !== "targets" && !(allowBoth && plugin?.mode === "both")) {
-    errors.push(allowBoth ? 'approvals.plugin.mode must be "targets" or "both"' : 'approvals.plugin.mode must be "targets"');
+  const sessionOnly = allowBoth && plugin?.mode === "session";
+  if (plugin?.mode !== "targets" && !(allowBoth && plugin?.mode === "both") && !sessionOnly) {
+    errors.push(allowBoth ? 'approvals.plugin.mode must be "targets", "both" or "session"' : 'approvals.plugin.mode must be "targets"');
   }
   const targets = Array.isArray(plugin?.targets) ? plugin.targets : [];
-  if (
+  if (sessionOnly) {
+    if (plugin?.targets !== undefined && !(Array.isArray(plugin.targets) && plugin.targets.length === 0)) {
+      errors.push('approvals.plugin.targets must be empty or absent under the mode "session"');
+    }
+  } else if (
     targets.length !== 1 ||
     targets[0]?.channel !== config.approvalChannel ||
     String(targets[0]?.to) !== config.approverId ||
