@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.25.0 - 2026-12-17
+
+### Added
+
+* host-approval: new `watcherTools` key. With it, `automations` calls that only read the scheduler, or that add or update a condition watcher (agent turn in this session or an isolated one, every/cron/at schedule, no delivery, toolsAllow of "*" and the listed read tools), run with no card. Remove, manual runs, command and script payloads, stream and exit schedules, other sessions and deliveries keep the card. Off by default.
+
 ## v0.24.0 - 2026-12-17
 
 ### Changed

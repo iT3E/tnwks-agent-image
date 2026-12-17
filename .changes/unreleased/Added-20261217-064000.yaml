@@ -1,3 +1,0 @@
-kind: Added
-body: 'host-approval: new `watcherTools` key. With it, `automations` calls that only read the scheduler, or that add or update a condition watcher (agent turn in this session or an isolated one, every/cron/at schedule, no delivery, toolsAllow of "*" and the listed read tools), run with no card. Remove, manual runs, command and script payloads, stream and exit schedules, other sessions and deliveries keep the card. Off by default.'
-time: 2026-12-17T06:40:00.000000000+00:00
