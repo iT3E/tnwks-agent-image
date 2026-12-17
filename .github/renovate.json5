@@ -8,4 +8,15 @@
     "github>iT3E/github-workflows//renovate/default.json5#v1.10.2",
     "github>iT3E/github-workflows//renovate/python.json5#v1.10.2",
   ],
+  packageRules: [
+    {
+      // OpenClaw releases land the day they are cut instead of waiting for
+      // the weekly window of the default preset. Still reviewed: no
+      // automerge, the PR goes through CI and the owner's review.
+      description: "OpenClaw base image: any time, reviewed",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/openclaw/openclaw"],
+      schedule: ["at any time"],
+    },
+  ],
 }

@@ -1,0 +1,3 @@
+kind: Changed
+body: Renovate proposes OpenClaw base image updates as soon as they are released instead of in the weekly window; they are still reviewed.
+time: 2026-12-17T05:00:00.000000+00:00
