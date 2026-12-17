@@ -309,6 +309,7 @@ const configSchema = {
       readList: { type: "array", items: { type: "string" } },
       readTools: { type: "array", items: { type: "string" } },
       promptTools: { type: "array", items: { type: "string" } },
+      watcherTools: { type: "array", items: { type: "string" } },
       approverId: { type: "string" },
       approvalChannel: { type: "string" },
       webApproverId: { type: "string" },
