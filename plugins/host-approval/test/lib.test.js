@@ -803,3 +803,11 @@ test("watcherTools: disabling any job runs with no card, enabling one does not",
   }
   assert.ok(decide(state({ ...WRAW, watcherTools: undefined }), auto({ action: "update", jobId: "j", job: { enabled: false } }), WCTX)?.requireApproval);
 });
+
+test("watcherTools: an add with its position in a plan of several names runs with no card", () => {
+  const st = state(WRAW);
+  assert.equal(decide(st, auto({ action: "add", position: 2, job: WJOB }), WCTX), undefined);
+  for (const position of [0, -1, 1.5, "2", null]) {
+    assert.ok(decide(st, auto({ action: "add", position, job: WJOB }), WCTX)?.requireApproval, String(position));
+  }
+});

@@ -531,7 +531,9 @@ const only = (obj, keys) => obj && typeof obj === "object" && !Array.isArray(obj
   Object.keys(obj).every((k) => keys.includes(k));
 export function isWatcherCall(params, ctx, config) {
   if (!config.watcherTools) return false;
-  if (!only(params, ["action", "job", "jobId", "id", "names", "includeDisabled", "all", "offset", "limit"])) return false;
+  if (!only(params, ["action", "job", "jobId", "id", "names", "includeDisabled", "all", "offset", "limit", "position"])) return false;
+  // A plan of more than one name asks each add for its one-based position.
+  if (params.position !== undefined && !(Number.isInteger(params.position) && params.position >= 1)) return false;
   if (WATCHER_READS.has(params.action)) return params.job === undefined;
   if (params.action !== "add" && params.action !== "update") return false;
   const job = params.job;
