@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.24.0 - 2026-12-17
+
+### Changed
+
+* host-approval: new `readTools` key. The read tools it names (a subset of read-command, sftp-list, sftp-download, list-connections, list-sessions, read-session-output) run with no card on the read profile; every write still asks. Empty by default, so behaviour is unchanged until a config opts in.
+
 ## v0.23.0 - 2026-12-17
 
 ### Changed

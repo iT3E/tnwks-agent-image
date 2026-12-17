@@ -1,3 +1,0 @@
-kind: Changed
-body: 'host-approval: new `readTools` key. The read tools it names (a subset of read-command, sftp-list, sftp-download, list-connections, list-sessions, read-session-output) run with no card on the read profile; every write still asks. Empty by default, so behaviour is unchanged until a config opts in.'
-time: 2026-12-17T05:10:00.000000000+00:00
