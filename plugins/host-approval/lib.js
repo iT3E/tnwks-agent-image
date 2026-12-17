@@ -535,6 +535,10 @@ export function isWatcherCall(params, ctx, config) {
   if (WATCHER_READS.has(params.action)) return params.job === undefined;
   if (params.action !== "add" && params.action !== "update") return false;
   const job = params.job;
+  // Disabling a job runs nothing, whatever the job is. Enabling one again
+  // restates the whole watcher below.
+  if (params.action === "update" && (typeof params.jobId === "string" || typeof params.id === "string") &&
+      only(job, ["enabled"]) && job.enabled === false) return true;
   if (!only(job, ["name", "enabled", "schedule", "sessionTarget", "trigger", "payload"])) return false;
   if (job.name !== undefined && typeof job.name !== "string") return false;
   if (job.enabled !== undefined && typeof job.enabled !== "boolean") return false;

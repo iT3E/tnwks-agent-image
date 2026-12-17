@@ -786,3 +786,20 @@ test("watcherTools: the config refuses a host tool or a name with no server", ()
     assert.equal(parseConfig({ ...WRAW, watcherTools: bad }).ok, false, JSON.stringify(bad));
   }
 });
+
+test("watcherTools: disabling any job runs with no card, enabling one does not", () => {
+  const st = state(WRAW);
+  assert.equal(decide(st, auto({ action: "update", jobId: "j", job: { enabled: false } }), WCTX), undefined);
+  assert.equal(decide(st, auto({ action: "update", id: "j", job: { enabled: false } }), WCTX), undefined);
+  for (const params of [
+    { action: "update", jobId: "j", job: { enabled: true } },
+    { action: "update", job: { enabled: false } },
+    { action: "update", jobId: "j", job: { enabled: false, payload: { kind: "command", message: "x" } } },
+    { action: "update", jobId: "j", job: { enabled: false, sessionTarget: "main" } },
+    { action: "update", jobId: "j", patch: { enabled: false } },
+    { action: "update", jobId: "j", job: { enabled: "false" } },
+  ]) {
+    assert.ok(decide(st, auto(params), WCTX)?.requireApproval, JSON.stringify(params));
+  }
+  assert.ok(decide(state({ ...WRAW, watcherTools: undefined }), auto({ action: "update", jobId: "j", job: { enabled: false } }), WCTX)?.requireApproval);
+});
