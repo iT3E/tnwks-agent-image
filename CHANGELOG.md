@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.23.0 - 2026-12-17
+
+### Changed
+
+* Renovate proposes OpenClaw base image updates as soon as they are released instead of in the weekly window; they are still reviewed.
+
 ## v0.22.2 - 2026-12-17
 
 ### Fixed
