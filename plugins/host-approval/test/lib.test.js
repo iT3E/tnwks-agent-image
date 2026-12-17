@@ -20,6 +20,7 @@ import {
   senderIsApprover,
 } from "../lib.js";
 import defaultPlugin, { makePlugin } from "../index.js";
+import { READ_TOOLS, isOpenRead } from "../lib.js";
 
 const APPROVER = "1000001"; // a lab value, not a real ID
 
@@ -641,4 +642,83 @@ test("why the server entry check: a host tool that the plugin does not know pass
   // ... but a tool name it does not know, under another prefix, is not its
   // call. Only the config check (no second entry) closes that path.
   assert.equal(decide(state(), { toolName: "hostb__new-exec-tool", params: {} }, OWNER), undefined);
+});
+
+const READS = { ...RAW, readTools: [...READ_TOOLS] };
+const READ_CALLS = [
+  ["read-command", { command: "cat /etc/os-release", profile: "agent" }],
+  ["read-command", { command: "journalctl -u ssh -n 50", profile: "agent" }],
+  ["sftp-list", { remotePath: "/var/log", maxEntries: 50, profile: "agent" }],
+  ["sftp-download", { remotePath: "/etc/hostname", profile: "agent" }],
+  ["list-connections", {}],
+  ["list-sessions", { profile: "agent" }],
+  ["list-sessions", {}],
+  ["read-session-output", { name: "tail", lines: 20, profile: "agent" }],
+];
+
+test("readTools: each read tool on the read profile runs with no card", () => {
+  const st = state(READS);
+  for (const [tool, params] of READ_CALLS) {
+    assert.equal(decideOwner(st, call(tool, params)), undefined, `${tool} ${JSON.stringify(params)}`);
+  }
+  assert.equal(decideOwner(st, call("list-connections", undefined)), undefined);
+  assert.equal(isOpenRead("read-command", { command: "uptime", profile: "agent" }, st.config), true);
+});
+
+test("readTools: with no readTools each read off the read list still prompts", () => {
+  const st = state();
+  for (const [tool, params] of READ_CALLS) {
+    assert.ok(decideOwner(st, call(tool, params))?.requireApproval, tool);
+  }
+});
+
+test("readTools: each write still prompts with every read tool open", () => {
+  const st = state(READS);
+  for (const [tool, params] of [
+    ["run-command", { command: "uptime", profile: "agent" }],
+    ["privileged-command", { command: "uptime", profile: "agent" }],
+    ["signal-process", { pid: 1, signal: "TERM", profile: "agent" }],
+    ["sftp-upload", { localPath: "/tmp/a", remotePath: "/tmp/a", profile: "agent" }],
+    ["open-session", { name: "s", type: "interactive", profile: "agent" }],
+    ["close-session", { name: "s", profile: "agent" }],
+  ]) {
+    assert.ok(decideOwner(st, call(tool, params))?.requireApproval, tool);
+  }
+});
+
+test("readTools: another profile, no profile or another argument prompts", () => {
+  const st = state(READS);
+  for (const [tool, params] of [
+    ["read-command", { command: "uptime" }],
+    ["read-command", { command: "uptime", profile: "agent-windows" }],
+    ["read-command", { command: "uptime", profile: "agent", session: "s" }],
+    ["sftp-list", { remotePath: "/var/log" }],
+    ["sftp-download", { remotePath: "/etc/hostname", profile: "admin" }],
+    ["list-sessions", { profile: "admin" }],
+    ["read-session-output", { name: "tail", profile: "admin" }],
+    ["list-connections", { profile: "agent" }],
+    ["read-command", ["uptime"]],
+  ]) {
+    assert.ok(decideOwner(st, call(tool, params))?.requireApproval, `${tool} ${JSON.stringify(params)}`);
+  }
+});
+
+test("readTools: a read is still for the approver on his channel only", () => {
+  const st = state(READS);
+  for (const ctx of [{}, { requester: { channel: "telegram", senderId: "1000002" } },
+                     { requester: { channel: "signal", senderId: APPROVER } }]) {
+    assert.equal(decide(st, call("read-command", { command: "uptime", profile: "agent" }), ctx)?.block, true);
+  }
+});
+
+test("readTools takes tools of the built-in read list only", () => {
+  assert.deepEqual([...READ_TOOLS].sort(), ["list-connections", "list-sessions", "read-command",
+    "read-session-output", "sftp-download", "sftp-list"]);
+  assert.ok(parseConfig(READS).ok);
+  assert.ok(parseConfig({ ...RAW, readTools: [] }).ok);
+  for (const bad of [["run-command"], ["sftp-upload"], ["open-session"], ["close-session"], ["signal-process"],
+                     ["privileged-command"], ["made-up"], ["read-command "], "read-command", [1]]) {
+    assert.equal(parseConfig({ ...RAW, readTools: bad }).ok, false, JSON.stringify(bad));
+  }
+  assert.equal(parseConfig({ ...RAW, knownTools: ["read-command", "run-command"], readTools: ["sftp-list"] }).ok, false);
 });

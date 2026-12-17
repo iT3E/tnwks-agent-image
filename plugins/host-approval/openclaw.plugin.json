@@ -78,6 +78,12 @@
           "type": "string"
         }
       },
+      "readTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "promptTools": {
         "type": "array",
         "items": {

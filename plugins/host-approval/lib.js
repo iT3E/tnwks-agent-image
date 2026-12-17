@@ -1,9 +1,11 @@
 // The logic of the host approval plugin, with no import of the product, so
 // the unit tests run it with node alone.
 //
-// One rule: a tool call of the host server runs with no prompt only when it
-// is a `read-command` on the read profile whose command is an exact line of
-// the read list, with no other argument. Each other call of the host server
+// The rule: a tool call of the host server runs with no prompt only when it
+// is a read: a tool of `readTools` (a subset of READ_TOOLS, the tools that
+// only read) on the read profile, or a `read-command` on the read profile
+// whose command is an exact line of the read list, with no other argument.
+// Each other call of the host server
 // asks the approver (allow once or deny, 10 minutes at most). A tool of the
 // host server that the config does not know is refused with no prompt. A
 // tool that the config names in `promptTools` (a browser tool that can send
@@ -36,12 +38,39 @@ export const DEFAULT_KNOWN_TOOLS = Object.freeze([
   "list-connections",
 ]);
 
+// The tools of the host server that only read. `readTools` in the config
+// takes a subset of this list only, so no config can let a write run with no
+// prompt: a change of this list is a change of this code, through review.
+// `read-command` runs only the readers that the server has in its code, each
+// with a grammar for its arguments, minus the denylist of the server; the
+// rights of the host user bound what a read reaches.
+export const READ_TOOLS = Object.freeze([
+  "read-command",
+  "sftp-list",
+  "sftp-download",
+  "list-connections",
+  "list-sessions",
+  "read-session-output",
+]);
+
+// The arguments that a read with no prompt may carry, per tool. Another
+// argument prompts. The reads that reach a host must name the read profile.
+const READ_ARGS = Object.freeze({
+  "read-command": { args: ["command", "profile"], profile: true },
+  "sftp-list": { args: ["remotePath", "maxEntries", "profile"], profile: true },
+  "sftp-download": { args: ["remotePath", "profile"], profile: true },
+  "list-connections": { args: [], profile: false },
+  "list-sessions": { args: ["profile"], profile: false },
+  "read-session-output": { args: ["name", "lines", "profile"], profile: false },
+});
+
 const CONFIG_KEYS = new Set([
   "mode",
   "serverPrefixes",
   "knownTools",
   "readProfile",
   "readList",
+  "readTools",
   "promptTools",
   "approverId",
   "approvalChannel",
@@ -95,6 +124,11 @@ export function parseConfig(raw) {
   if (!isStringArray(readList) || !readList.every(isNonEmptyString)) {
     errors.push("readList: a list of exact command lines, each with no space at the start or end");
   }
+  const readTools = raw.readTools ?? [];
+  if (!isStringArray(readTools) || !readTools.every((tool) => READ_TOOLS.includes(tool) &&
+      isStringArray(knownTools) && knownTools.includes(tool))) {
+    errors.push("readTools: a list of tool names of the built-in read list, each a known tool");
+  }
   const promptTools = raw.promptTools ?? [];
   if (!isStringArray(promptTools) || !promptTools.every(isNonEmptyString)) errors.push("promptTools: a list of exact tool names");
   if (!isNonEmptyString(raw.approverId)) errors.push("approverId: the ID of the approver");
@@ -123,6 +157,7 @@ export function parseConfig(raw) {
       knownTools: new Set(knownTools),
       readProfile: raw.readProfile,
       readList: new Set(readList),
+      readTools: new Set(readTools),
       promptTools: new Set(promptTools),
       approverId: raw.approverId,
       approvalChannel: raw.approvalChannel,
@@ -418,6 +453,21 @@ export function isListedRead(tool, params, config) {
   return typeof params.command === "string" && config.readList.has(params.command);
 }
 
+// A read with no prompt: a tool of `readTools`, with only the arguments of
+// its kind. A read that reaches a host names the read profile; one with no
+// profile (the default of the server) or another profile prompts. The other
+// reads may name a profile, and then only the read profile.
+export function isOpenRead(tool, params, config) {
+  if (!config.readTools.has(tool)) return false;
+  const shape = READ_ARGS[tool];
+  if (!shape) return false;
+  const p = params ?? {};
+  if (typeof p !== "object" || Array.isArray(p)) return false;
+  if (!Object.keys(p).every((key) => shape.args.includes(key))) return false;
+  if (shape.profile) return p.profile === config.readProfile;
+  return p.profile === undefined || p.profile === config.readProfile;
+}
+
 // A code fence longer than each run of backticks in the text, so the text
 // can not end the fence early (CommonMark).
 export function codeFence(text) {
@@ -495,7 +545,7 @@ export function decide(state, event, ctx) {
   if (!requesterIsApprover(config, ctx)) {
     return block("a host server call is for the approver on his channel only");
   }
-  if (isListedRead(tool, params, config)) return undefined;
+  if (isListedRead(tool, params, config) || isOpenRead(tool, params, config)) return undefined;
   return approval(config, "Host command", toolName, params);
 }
 
