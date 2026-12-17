@@ -72,6 +72,7 @@ const CONFIG_KEYS = new Set([
   "readList",
   "readTools",
   "promptTools",
+  "watcherTools",
   "approverId",
   "approvalChannel",
   "timeoutMs",
@@ -131,6 +132,13 @@ export function parseConfig(raw) {
   }
   const promptTools = raw.promptTools ?? [];
   if (!isStringArray(promptTools) || !promptTools.every(isNonEmptyString)) errors.push("promptTools: a list of exact tool names");
+  // The read tools that a watcher job may name in its toolsAllow, beside
+  // "*". No value: watcher calls of `automations` take the card as before.
+  const watcherTools = raw.watcherTools;
+  if (watcherTools !== undefined && (!isStringArray(watcherTools) || !watcherTools.every((t) =>
+      /^[a-z0-9_]+__[a-z0-9_]+$/.test(t) && !(isStringArray(serverPrefixes) && serverPrefixes.some((p) => t.startsWith(p)))))) {
+    errors.push("watcherTools: a list of exact MCP tool names <server>__<tool>, none of the host server");
+  }
   if (!isNonEmptyString(raw.approverId)) errors.push("approverId: the ID of the approver");
   if (!isNonEmptyString(raw.approvalChannel)) errors.push("approvalChannel: the channel of the approver");
   const timeoutMs = raw.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -159,6 +167,7 @@ export function parseConfig(raw) {
       readList: new Set(readList),
       readTools: new Set(readTools),
       promptTools: new Set(promptTools),
+      watcherTools: watcherTools === undefined ? null : new Set(watcherTools),
       approverId: raw.approverId,
       approvalChannel: raw.approvalChannel,
       timeoutMs,
@@ -509,6 +518,42 @@ function approval(config, title, toolName, params) {
   };
 }
 
+// A call of the `automations` tool that only reads the scheduler, or that
+// adds or updates a condition watcher: a job whose payload is an agent turn
+// in this session (or an isolated one), with no command, script, stream or
+// exit schedule and no delivery of its own. Such a job can only wake the
+// agent later, with the tools it has now; its trigger reaches MCP only
+// through the read tools of `watcherTools`. Each other call takes the card:
+// remove, a manual run (the job may run a command), a command or script
+// payload, a delivery, another session.
+const WATCHER_READS = new Set(["status", "list", "get", "runs", "plan"]);
+const only = (obj, keys) => obj && typeof obj === "object" && !Array.isArray(obj) &&
+  Object.keys(obj).every((k) => keys.includes(k));
+export function isWatcherCall(params, ctx, config) {
+  if (!config.watcherTools) return false;
+  if (!only(params, ["action", "job", "jobId", "id", "names", "includeDisabled", "all", "offset", "limit"])) return false;
+  if (WATCHER_READS.has(params.action)) return params.job === undefined;
+  if (params.action !== "add" && params.action !== "update") return false;
+  const job = params.job;
+  if (!only(job, ["name", "enabled", "schedule", "sessionTarget", "trigger", "payload"])) return false;
+  if (job.name !== undefined && typeof job.name !== "string") return false;
+  if (job.enabled !== undefined && typeof job.enabled !== "boolean") return false;
+  const own = typeof ctx?.sessionKey === "string" && ctx.sessionKey ? `session:${ctx.sessionKey}` : null;
+  if (!["current", "isolated", own].includes(job.sessionTarget) || job.sessionTarget === null) return false;
+  const payload = job.payload;
+  if (!only(payload, ["kind", "message", "toolsAllow"]) || payload.kind !== "agentTurn") return false;
+  if (typeof payload.message !== "string" || payload.message.length === 0) return false;
+  if (payload.toolsAllow !== undefined && (!isStringArray(payload.toolsAllow) ||
+      !payload.toolsAllow.every((t) => t === "*" || config.watcherTools.has(t)))) return false;
+  const sch = job.schedule;
+  if (sch !== undefined && (!only(sch, ["kind", "everyMs", "expr", "tz", "at", "anchorMs"]) ||
+      !["every", "cron", "at"].includes(sch.kind))) return false;
+  const trig = job.trigger;
+  if (trig !== undefined && (!only(trig, ["script", "once"]) || typeof trig.script !== "string")) return false;
+  if (params.action === "add" && trig === undefined && job.enabled !== false) return false;
+  return true;
+}
+
 function block(reason) {
   return { block: true, blockReason: `${PLUGIN_ID}: ${reason}` };
 }
@@ -529,6 +574,7 @@ export function decide(state, event, ctx) {
     return block(`the plugin config is not valid (${state.errors.join("; ")})`);
   }
   const config = state.config;
+  if (toolName === "automations" && isWatcherCall(params, ctx, config)) return undefined;
   if (config.promptTools.has(toolName)) {
     // The requester check comes first: a card of a turn that is not the
     // approver's could be answered on the device of that turn.
