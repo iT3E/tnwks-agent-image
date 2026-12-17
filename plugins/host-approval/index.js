@@ -307,6 +307,7 @@ const configSchema = {
       knownTools: { type: "array", items: { type: "string" } },
       readProfile: { type: "string" },
       readList: { type: "array", items: { type: "string" } },
+      readTools: { type: "array", items: { type: "string" } },
       promptTools: { type: "array", items: { type: "string" } },
       approverId: { type: "string" },
       approvalChannel: { type: "string" },
