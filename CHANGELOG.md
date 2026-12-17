@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.26.0 - 2026-12-17
+
+### Changed
+
+* host-approval: with `watcherTools` set, an `automations` update that only sets `enabled: false` on a job runs with no card, and a watcher add may carry its `position` in a plan of several names. Enabling a job still restates the whole watcher or takes the card.
+
 ## v0.25.0 - 2026-12-17
 
 ### Added

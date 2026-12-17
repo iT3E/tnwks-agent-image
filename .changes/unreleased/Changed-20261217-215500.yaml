@@ -1,3 +1,0 @@
-kind: Changed
-body: 'host-approval: with `watcherTools` set, an `automations` update that only sets `enabled: false` on a job runs with no card, and a watcher add may carry its `position` in a plan of several names. Enabling a job still restates the whole watcher or takes the card.'
-time: 2026-12-17T21:55:00.000000000+00:00
