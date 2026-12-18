@@ -10,7 +10,7 @@
 # The product, at one release and its digest. Renovate moves the tag and the
 # digest together. A patch release merges when CI is green; a new monthly line
 # waits for the owner.
-FROM ghcr.io/openclaw/openclaw:2026.12.14@sha256:65fa6a27c80047b3b6ed8b478cc5a90c6cee9d6cd39e692e4529ec7e82f22277 AS product
+FROM ghcr.io/openclaw/openclaw:2026.12.15@sha256:53a39786e380ae9766459d790b593905bd39744edbb736e38de6da295df2f7d2 AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
 # the trusted runtime of a sandbox, and its binary reports the release. The
