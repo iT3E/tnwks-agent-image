@@ -90,6 +90,12 @@
           "type": "string"
         }
       },
+      "watcherTools": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
       "approverId": {
         "type": "string"
       },

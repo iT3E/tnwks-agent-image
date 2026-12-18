@@ -3,6 +3,24 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.26.1 - 2026-12-17
+
+### Fixed
+
+* Dependency updates: fix(container): update image ghcr.io/openclaw/openclaw to v2026.12.14 (#71)
+
+## v0.26.0 - 2026-12-17
+
+### Changed
+
+* host-approval: with `watcherTools` set, an `automations` update that only sets `enabled: false` on a job runs with no card, and a watcher add may carry its `position` in a plan of several names. Enabling a job still restates the whole watcher or takes the card.
+
+## v0.25.0 - 2026-12-17
+
+### Added
+
+* host-approval: new `watcherTools` key. With it, `automations` calls that only read the scheduler, or that add or update a condition watcher (agent turn in this session or an isolated one, every/cron/at schedule, no delivery, toolsAllow of "*" and the listed read tools), run with no card. Remove, manual runs, command and script payloads, stream and exit schedules, other sessions and deliveries keep the card. Off by default.
+
 ## v0.24.0 - 2026-12-17
 
 ### Changed

@@ -20,7 +20,7 @@ import {
   senderIsApprover,
 } from "../lib.js";
 import defaultPlugin, { makePlugin } from "../index.js";
-import { READ_TOOLS, isOpenRead } from "../lib.js";
+import { READ_TOOLS, isOpenRead, isWatcherCall } from "../lib.js";
 
 const APPROVER = "1000001"; // a lab value, not a real ID
 
@@ -721,4 +721,93 @@ test("readTools takes tools of the built-in read list only", () => {
     assert.equal(parseConfig({ ...RAW, readTools: bad }).ok, false, JSON.stringify(bad));
   }
   assert.equal(parseConfig({ ...RAW, knownTools: ["read-command", "run-command"], readTools: ["sftp-list"] }).ok, false);
+});
+
+const WRAW = { ...RAW, promptTools: [...RAW.promptTools, "automations"], watcherTools: ["github__actions_get", "github__pull_request_read"] };
+const SKEY = "agent:infra:dashboard:abc";
+const WCTX = { ...OWNER, sessionKey: SKEY };
+const WJOB = {
+  name: "w", enabled: true, schedule: { kind: "every", everyMs: 120000 }, sessionTarget: `session:${SKEY}`,
+  trigger: { script: "return {fire:false}", once: true },
+  payload: { kind: "agentTurn", message: "go", toolsAllow: ["*", "github__actions_get"] },
+};
+const auto = (params) => ({ toolName: "automations", params });
+
+test("watcherTools: a watcher add or update and the scheduler reads run with no card", () => {
+  const st = state(WRAW);
+  for (const params of [
+    { action: "add", job: WJOB },
+    { action: "add", job: { ...WJOB, sessionTarget: "current" } },
+    { action: "add", job: { ...WJOB, sessionTarget: "isolated", trigger: undefined, enabled: false } },
+    { action: "update", jobId: "j", job: { ...WJOB } },
+    { action: "status" }, { action: "list", includeDisabled: true }, { action: "get", jobId: "j" },
+    { action: "runs", jobId: "j" }, { action: "plan", names: ["w"] },
+  ]) {
+    assert.equal(decide(st, auto(JSON.parse(JSON.stringify(params))), WCTX), undefined, JSON.stringify(params));
+  }
+});
+
+test("watcherTools: each other automations call still takes the card", () => {
+  const st = state(WRAW);
+  const P = (job) => ({ action: "add", job: { ...WJOB, ...job } });
+  for (const params of [
+    { action: "remove", jobId: "j" },
+    { action: "run", jobId: "j", runMode: "force" },
+    P({ payload: { kind: "command", message: "x" } }),
+    P({ payload: { kind: "script", message: "x" } }),
+    P({ payload: { kind: "systemEvent", message: "x" } }),
+    P({ payload: { ...WJOB.payload, toolsAllow: ["*", "host__run_command"] } }),
+    P({ payload: { ...WJOB.payload, toolsAllow: ["github__create_pull_request"] } }),
+    P({ schedule: { kind: "stream", command: "tail -f x" } }),
+    P({ schedule: { kind: "on-exit", command: "x" } }),
+    P({ sessionTarget: "main" }),
+    P({ sessionTarget: "session:agent:main:telegram:direct:1" }),
+    P({ sessionTarget: undefined }),
+    P({ delivery: { mode: "webhook", to: "http://x" } }),
+    P({ trigger: undefined }),
+    P({ trigger: { script: "x", extra: 1 } }),
+    { action: "update", jobId: "j", job: { enabled: true } },
+    { action: "add", job: WJOB, toolsAllowMode: "exact" },
+  ]) {
+    const p = JSON.parse(JSON.stringify(params));
+    assert.ok(decide(st, auto(p), WCTX)?.requireApproval, JSON.stringify(p));
+  }
+});
+
+test("watcherTools: with no watcherTools a watcher add takes the card", () => {
+  const st = state({ ...WRAW, watcherTools: undefined });
+  assert.equal(isWatcherCall({ action: "status" }, WCTX, st.config), false);
+  assert.ok(decide(st, auto({ action: "add", job: WJOB }), WCTX)?.requireApproval);
+});
+
+test("watcherTools: the config refuses a host tool or a name with no server", () => {
+  assert.ok(parseConfig(WRAW).ok);
+  for (const bad of [["host__run-command"], ["host__read_command"], ["actions_get"], ["*"], "github__actions_get", [1]]) {
+    assert.equal(parseConfig({ ...WRAW, watcherTools: bad }).ok, false, JSON.stringify(bad));
+  }
+});
+
+test("watcherTools: disabling any job runs with no card, enabling one does not", () => {
+  const st = state(WRAW);
+  assert.equal(decide(st, auto({ action: "update", jobId: "j", job: { enabled: false } }), WCTX), undefined);
+  assert.equal(decide(st, auto({ action: "update", id: "j", job: { enabled: false } }), WCTX), undefined);
+  for (const params of [
+    { action: "update", jobId: "j", job: { enabled: true } },
+    { action: "update", job: { enabled: false } },
+    { action: "update", jobId: "j", job: { enabled: false, payload: { kind: "command", message: "x" } } },
+    { action: "update", jobId: "j", job: { enabled: false, sessionTarget: "main" } },
+    { action: "update", jobId: "j", patch: { enabled: false } },
+    { action: "update", jobId: "j", job: { enabled: "false" } },
+  ]) {
+    assert.ok(decide(st, auto(params), WCTX)?.requireApproval, JSON.stringify(params));
+  }
+  assert.ok(decide(state({ ...WRAW, watcherTools: undefined }), auto({ action: "update", jobId: "j", job: { enabled: false } }), WCTX)?.requireApproval);
+});
+
+test("watcherTools: an add with its position in a plan of several names runs with no card", () => {
+  const st = state(WRAW);
+  assert.equal(decide(st, auto({ action: "add", position: 2, job: WJOB }), WCTX), undefined);
+  for (const position of [0, -1, 1.5, "2", null]) {
+    assert.ok(decide(st, auto({ action: "add", position, job: WJOB }), WCTX)?.requireApproval, String(position));
+  }
 });
