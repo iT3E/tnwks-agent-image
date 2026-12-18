@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.27.0 - 2026-12-18
+
+### Changed
+
+* host-approval: with `watcherTools` set, an `automations` remove of a job that the scheduler holds as a watcher (a trigger script, an agentTurn payload, a watcher session target, no declarationKey, the same agent) runs with no card. The plugin registers a service that reads the job through the Gateway scheduler (`getCron().list`); with no scheduler the call takes the card. An update beyond a pause now runs with no card only on a job the scheduler holds as a watcher, so a full restated watcher shape can no longer rewrite another job without a card.
+
 ## v0.26.1 - 2026-12-17
 
 ### Fixed
