@@ -19,6 +19,7 @@ import {
   safeDecide,
   senderIsApprover,
 } from "../lib.js";
+import { findJob, isWatcherJob, watcherJobId } from "../lib.js";
 import defaultPlugin, { makePlugin } from "../index.js";
 import { READ_TOOLS, isOpenRead, isWatcherCall } from "../lib.js";
 
@@ -810,4 +811,93 @@ test("watcherTools: an add with its position in a plan of several names runs wit
   for (const position of [0, -1, 1.5, "2", null]) {
     assert.ok(decide(st, auto({ action: "add", position, job: WJOB }), WCTX)?.requireApproval, String(position));
   }
+});
+
+
+// Watcher removes and updates: the rule reads the job from the scheduler.
+const STORED = (over = {}) => ({
+  id: "w1", agentId: "infra", sessionTarget: "session:agent:infra:dashboard:x",
+  payload: { kind: "agentTurn", message: "m", toolsAllow: ["github__pull_request_read"] },
+  trigger: { script: "return { fire: false };", once: true }, enabled: false, ...over,
+});
+
+test("watcherTools: removing a watcher the scheduler holds runs with no card", () => {
+  const st = state(WRAW);
+  const ev = auto({ action: "remove", jobId: "w1" });
+  assert.equal(watcherJobId(st, ev, WCTX), "w1");
+  assert.equal(decide(st, ev, WCTX, { id: "w1", job: STORED() }), undefined);
+  assert.equal(decide(st, auto({ action: "remove", id: "w1" }), WCTX, { id: "w1", job: STORED({ enabled: true }) }), undefined);
+  assert.equal(decide(st, ev, WCTX, { id: "w1", job: STORED({ sessionTarget: "isolated" }) }), undefined);
+  assert.equal(decide(st, ev, { ...WCTX, agentId: "infra" }, { id: "w1", job: STORED() }), undefined);
+});
+
+test("watcherTools: removing any other job, or with no job from the scheduler, takes the card", () => {
+  const st = state(WRAW);
+  const ev = auto({ action: "remove", jobId: "w1" });
+  for (const lookup of [
+    undefined,
+    { id: "w1", job: undefined },
+    { id: "w2", job: STORED() },
+    { id: "w1", job: STORED({ trigger: undefined, sessionTarget: "isolated" }) },
+    { id: "w1", job: STORED({ trigger: { once: true } }) },
+    { id: "w1", job: STORED({ payload: { kind: "systemEvent", text: "x" } }) },
+    { id: "w1", job: STORED({ sessionTarget: "main" }) },
+    { id: "w1", job: STORED({ declarationKey: "memory-dreaming" }) },
+  ]) {
+    assert.ok(decide(st, ev, WCTX, lookup)?.requireApproval, JSON.stringify(lookup));
+  }
+  assert.ok(decide(st, ev, { ...WCTX, agentId: "infra" }, { id: "w1", job: STORED({ agentId: "household" }) })?.requireApproval);
+  for (const params of [{ action: "remove" }, { action: "remove", jobId: "w1", id: "w1" }, { action: "remove", jobId: "" },
+                        { action: "remove", jobId: "w1", all: true }, { action: "remove", jobId: 1 }]) {
+    assert.equal(watcherJobId(st, auto(params), WCTX), undefined, JSON.stringify(params));
+    assert.ok(decide(st, auto(params), WCTX, { id: "w1", job: STORED() })?.requireApproval, JSON.stringify(params));
+  }
+  assert.ok(decide(state({ ...WRAW, watcherTools: undefined }), ev, WCTX, { id: "w1", job: STORED() })?.requireApproval);
+  assert.equal(watcherJobId(state({ ...WRAW, watcherTools: undefined }), ev, WCTX), undefined);
+});
+
+test("watcherTools: a full update runs with no card only on a job the scheduler holds as a watcher", () => {
+  const st = state(WRAW);
+  const ev = auto({ action: "update", jobId: "w1", job: WJOB });
+  assert.equal(watcherJobId(st, ev, WCTX), "w1");
+  assert.equal(decide(st, ev, WCTX, { id: "w1", job: STORED() }), undefined);
+  assert.ok(decide(st, ev, WCTX)?.requireApproval);
+  assert.ok(decide(st, ev, WCTX, { id: "w1", job: STORED({ trigger: undefined, sessionTarget: "isolated" }) })?.requireApproval);
+  assert.ok(decide(st, ev, WCTX, { id: "w1", job: STORED({ declarationKey: "k" }) })?.requireApproval);
+  // A pause needs no job.
+  assert.equal(watcherJobId(st, auto({ action: "update", jobId: "w1", job: { enabled: false } }), WCTX), undefined);
+  assert.equal(decide(st, auto({ action: "update", jobId: "w1", job: { enabled: false } }), WCTX), undefined);
+});
+
+test("findJob reads the job from the scheduler of the service, and nothing with no scheduler", async () => {
+  const jobs = [STORED(), STORED({ id: "w2" })];
+  let opts;
+  assert.equal((await findJob(() => ({ list: async (o) => { opts = o; return jobs; } }), "w2")).id, "w2");
+  assert.deepEqual(opts, { includeDisabled: true });
+  assert.equal(await findJob(undefined, "w1"), undefined);
+  assert.equal(await findJob(() => undefined, "w1"), undefined);
+  assert.equal(await findJob(() => ({ list: async () => jobs }), "w3"), undefined);
+  assert.equal(await findJob(() => ({ list: async () => null }), "w1"), undefined);
+});
+
+test("the register step: a watcher remove waits for the job from the jobs service", async () => {
+  const hooks = [];
+  const services = [];
+  plugin.register({ pluginConfig: WRAW, config: PRODUCT, logger: {}, on: (n, h, o) => hooks.push({ n, h, o }),
+    registerMcpServerConnectionResolver: () => {}, registerService: (s) => services.push(s) });
+  await plugin.ready;
+  assert.equal(services.length, 1);
+  const ev = auto({ action: "remove", jobId: "w1" });
+  const run = async () => hooks[0].h(ev, WCTX);
+  assert.ok((await run())?.requireApproval, "no scheduler yet");
+  services[0].start({ getCron: () => ({ list: async () => [STORED()] }) });
+  assert.equal(await run(), undefined);
+  services[0].start({ getCron: () => ({ list: async () => [STORED({ trigger: undefined, sessionTarget: "isolated" })] }) });
+  assert.ok((await run())?.requireApproval, "not a watcher");
+  services[0].start({ getCron: () => ({ list: async () => { throw new Error("down"); } }) });
+  assert.ok((await run())?.requireApproval, "scheduler fault");
+  services[0].stop();
+  assert.ok((await run())?.requireApproval, "stopped");
+  // Each other call stays synchronous.
+  assert.equal(typeof hooks[0].h(auto({ action: "list" }), WCTX)?.then, "undefined");
 });

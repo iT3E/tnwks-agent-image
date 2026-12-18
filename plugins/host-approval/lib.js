@@ -560,13 +560,77 @@ export function isWatcherCall(params, ctx, config) {
   return true;
 }
 
+// A pause: an update that only sets enabled to false.
+function isPause(params) {
+  return only(params?.job, ["enabled"]) && params.job.enabled === false;
+}
+
+// The one job ID a call names, or undefined.
+function oneJobId(params) {
+  const ids = [params.jobId, params.id].filter((v) => v !== undefined);
+  return ids.length === 1 && typeof ids[0] === "string" && ids[0].length > 0 ? ids[0] : undefined;
+}
+
+// A job the scheduler holds is a watcher when it has the shape of a
+// watcher add: a trigger script, an agentTurn payload and the target of a
+// watcher (the scheduler stores "current" as "session:<key>"). A job of
+// the product config (declarationKey) and a job of another agent are not.
+// The fields come from the scheduler, never from the call.
+export function isWatcherJob(job, ctx) {
+  if (!job || typeof job !== "object" || Array.isArray(job)) return false;
+  if (job.declarationKey !== undefined) return false;
+  const trig = job.trigger;
+  if (!trig || typeof trig !== "object" || typeof trig.script !== "string") return false;
+  if (job.payload?.kind !== "agentTurn") return false;
+  const t = job.sessionTarget;
+  if (!["current", "isolated"].includes(t) && !(typeof t === "string" && t.startsWith("session:"))) return false;
+  if (typeof ctx?.agentId === "string" && job.agentId !== ctx.agentId) return false;
+  return true;
+}
+
+// The ID of the job the watcher rule must read before it decides: a
+// remove, or an update beyond a pause, shows only the ID of the job it
+// changes. undefined when the rule needs no job.
+export function watcherJobId(state, event, ctx) {
+  const config = state?.config;
+  if (!config?.watcherTools || event?.toolName !== "automations") return undefined;
+  const params = event.params;
+  if (!params || typeof params !== "object" || Array.isArray(params)) return undefined;
+  if (params.action === "remove") return only(params, ["action", "jobId", "id"]) ? oneJobId(params) : undefined;
+  if (params.action === "update" && !isPause(params) && isWatcherCall(params, ctx, config)) return oneJobId(params);
+  return undefined;
+}
+
+// The job with this ID from the scheduler that the Gateway hands the jobs
+// service (index.js), or undefined: no scheduler, or no such job.
+export async function findJob(getCron, id) {
+  const cron = typeof getCron === "function" ? getCron() : undefined;
+  if (!cron || typeof cron.list !== "function") return undefined;
+  const jobs = await cron.list({ includeDisabled: true });
+  return Array.isArray(jobs) ? jobs.find((job) => job?.id === id) : undefined;
+}
+
+// A watcher call that runs with no card. A remove, and an update beyond a
+// pause, pass only when the scheduler holds the job they name as a watcher
+// (lookup is { id, job } from findJob); with no lookup they take the card.
+function watcherPasses(params, ctx, config, lookup) {
+  if (!config.watcherTools) return false;
+  const event = { toolName: "automations", params };
+  if (params?.action === "remove" || (params?.action === "update" && !isPause(params))) {
+    const id = watcherJobId({ config }, event, ctx);
+    if (params?.action === "update" && !isWatcherCall(params, ctx, config)) return false;
+    return id !== undefined && lookup?.id === id && isWatcherJob(lookup.job, ctx);
+  }
+  return isWatcherCall(params, ctx, config);
+}
+
 function block(reason) {
   return { block: true, blockReason: `${PLUGIN_ID}: ${reason}` };
 }
 
 // The decision for one tool call. `state` is { config } or { errors }.
 // Returns undefined (not ours, or a listed read), a block, or an approval.
-export function decide(state, event, ctx) {
+export function decide(state, event, ctx, lookup) {
   const toolName = event?.toolName;
   if (typeof toolName !== "string") return undefined;
   const params = event.params;
@@ -580,7 +644,7 @@ export function decide(state, event, ctx) {
     return block(`the plugin config is not valid (${state.errors.join("; ")})`);
   }
   const config = state.config;
-  if (toolName === "automations" && isWatcherCall(params, ctx, config)) return undefined;
+  if (toolName === "automations" && watcherPasses(params, ctx, config, lookup)) return undefined;
   if (config.promptTools.has(toolName)) {
     // The requester check comes first: a card of a turn that is not the
     // approver's could be answered on the device of that turn.
@@ -654,9 +718,9 @@ export function resolveConnection(state, env, ctx) {
 }
 
 // The hook body, with each fault turned into a refusal.
-export function safeDecide(state, event, ctx) {
+export function safeDecide(state, event, ctx, lookup) {
   try {
-    return decide(state, event, ctx);
+    return decide(state, event, ctx, lookup);
   } catch (err) {
     return block(`the hook failed (${String(err)})`);
   }

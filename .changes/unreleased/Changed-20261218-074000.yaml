@@ -1,0 +1,3 @@
+kind: Changed
+body: 'host-approval: with `watcherTools` set, an `automations` remove of a job that the scheduler holds as a watcher (a trigger script, an agentTurn payload, a watcher session target, no declarationKey, the same agent) runs with no card. The plugin registers a service that reads the job through the Gateway scheduler (`getCron().list`); with no scheduler the call takes the card. An update beyond a pause now runs with no card only on a job the scheduler holds as a watcher, so a full restated watcher shape can no longer rewrite another job without a card.'
+time: 2026-12-18T07:40:00.000000+00:00

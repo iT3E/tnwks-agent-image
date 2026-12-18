@@ -10,7 +10,7 @@
 // This file connects them to the product, and holds the web approver of the
 // host mode (below).
 import { lookup as dnsLookup } from "node:dns/promises";
-import {
+import { findJob, watcherJobId,
   MCP_SERVER_NAME, PLUGIN_ID, checkProductConfig, checkServerRoutes, parseConfig, resolveConnection, safeDecide,
 } from "./lib.js";
 import { registerResultCaps } from "./cap.js";
@@ -376,8 +376,20 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         api.logger?.error?.(`${PLUGIN_ID}: refusing each tool call: ${state.errors.join("; ")}`);
       }) : Promise.resolve();
       // A high priority, so this hook runs before other hooks of the call.
+      // The jobs service: the Gateway hands a service its scheduler
+      // (ctx.getCron), and the hook reads the job a watcher remove or update
+      // names through it. With no scheduler, such a call takes the card.
+      let getCron;
+      if (typeof api.registerService === "function") {
+        api.registerService({
+          id: `${PLUGIN_ID}-jobs`,
+          start(sctx) { getCron = typeof sctx?.getCron === "function" ? sctx.getCron : undefined; },
+          stop() { getCron = undefined; },
+        });
+      }
       api.on("before_tool_call", (event, ctx) => {
         let decision;
+        let pending;
         try {
           // A host_call is decided as the host server call it names
           // (host-call.js); a bad shape is refused.
@@ -386,10 +398,19 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
             decision = { block: true, blockReason: `${PLUGIN_ID}: host_call: ${mapped.error}` };
           } else {
             const decided = mapped.event;
-            decision = explainRefusal(safeDecide(state, decided,
-              webTurn(web.id, state.config, agentTurn(web.sessions, state.config, ctx, decided?.toolName), web.devices)),
-              decided?.toolName, ctx, web.id, web.devices);
-            if (decided !== event) decision = hostCallDecision(decision, event);
+            const turn = webTurn(web.id, state.config, agentTurn(web.sessions, state.config, ctx, decided?.toolName), web.devices);
+            // A watcher remove or update shows only a job ID: the decision
+            // waits for the job from the scheduler (lib.js, watcherJobId).
+            const jobId = decided === event ? watcherJobId(state, decided, turn) : undefined;
+            if (jobId !== undefined) {
+              pending = findJob(getCron, jobId).then((job) => ({ id: jobId, job }), () => undefined)
+                .then((lookup) => explainRefusal(safeDecide(state, decided, turn, lookup), decided?.toolName, ctx, web.id, web.devices))
+                .catch((err) => ({ block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` }))
+                .then(finish);
+            } else {
+              decision = explainRefusal(safeDecide(state, decided, turn), decided?.toolName, ctx, web.id, web.devices);
+              if (decided !== event) decision = hostCallDecision(decision, event);
+            }
           }
         } catch (err) {
           decision = { block: true, blockReason: `${PLUGIN_ID}: the hook failed (${String(err)})` };
@@ -397,19 +418,23 @@ export function makePlugin({ lookup = (host) => dnsLookup(host, { all: true }), 
         // The tool and the reason only: no channel, sender, chat ID or
         // session key. The session store of the product records each
         // decision (Design Doc, section 4.2.6, "The record").
-        if (decision?.block && typeof event?.toolName === "string") {
-          api.logger?.info?.(`${PLUGIN_ID}: refused ${JSON.stringify(event.toolName)} (${decision.blockReason})`);
-          // For a refusal of the requester check, the shape of the turn
-          // (above): key names, the channel name and booleans, no ID.
-          if (isRequesterRefusal(decision)) {
-            try {
-              api.logger?.info?.(`${PLUGIN_ID}: shape of the stopped turn: ${hookShape(ctx)}`);
-            } catch {
-              // A diagnostic never changes the decision.
+        if (pending) return pending;
+        return finish(decision);
+        function finish(decision) {
+          if (decision?.block && typeof event?.toolName === "string") {
+            api.logger?.info?.(`${PLUGIN_ID}: refused ${JSON.stringify(event.toolName)} (${decision.blockReason})`);
+            // For a refusal of the requester check, the shape of the turn
+            // (above): key names, the channel name and booleans, no ID.
+            if (isRequesterRefusal(decision)) {
+              try {
+                api.logger?.info?.(`${PLUGIN_ID}: shape of the stopped turn: ${hookShape(ctx)}`);
+              } catch {
+                // A diagnostic never changes the decision.
+              }
             }
           }
+          return decision;
         }
-        return decision;
       }, { priority: 1000 });
       // The host call tool (host-call.js): the host server for a turn that
       // the host__* tools do not reach (the web UI), behind the hook above.
