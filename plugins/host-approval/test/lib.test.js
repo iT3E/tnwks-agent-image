@@ -740,12 +740,16 @@ test("watcherTools: a watcher add or update and the scheduler reads run with no 
     { action: "add", job: WJOB },
     { action: "add", job: { ...WJOB, sessionTarget: "current" } },
     { action: "add", job: { ...WJOB, sessionTarget: "isolated", trigger: undefined, enabled: false } },
-    { action: "update", jobId: "j", job: { ...WJOB } },
     { action: "status" }, { action: "list", includeDisabled: true }, { action: "get", jobId: "j" },
     { action: "runs", jobId: "j" }, { action: "plan", names: ["w"] },
   ]) {
     assert.equal(decide(st, auto(JSON.parse(JSON.stringify(params))), WCTX), undefined, JSON.stringify(params));
   }
+  // A full update passes only on a job the scheduler holds as a watcher.
+  const stored = { id: "j", agentId: "infra", sessionTarget: "session:" + SKEY, enabled: true,
+    payload: { kind: "agentTurn", message: "go" }, trigger: { script: "return {fire:false}", once: true } };
+  assert.equal(decide(st, auto({ action: "update", jobId: "j", job: { ...WJOB } }), WCTX, { id: "j", job: stored }), undefined);
+  assert.ok(decide(st, auto({ action: "update", jobId: "j", job: { ...WJOB } }), WCTX)?.requireApproval);
 });
 
 test("watcherTools: each other automations call still takes the card", () => {
