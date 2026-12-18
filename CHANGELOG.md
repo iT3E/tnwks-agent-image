@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.27.2 - 2026-12-18
+
+### Fixed
+
+* Dependency updates: fix(container): update image ghcr.io/openclaw/openclaw to v2026.12.15 (#74)
+
 ## v0.27.1 - 2026-12-18
 
 ### Security
