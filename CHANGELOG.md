@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.28.0 - 2026-12-19
+
+### Added
+
+* The tier file of the merge check, .github/merge-tiers.toml: the paths that go to the owner, the content rules, and the prompt files of design 0011.
+
 ## v0.27.3 - 2026-12-19
 
 ### Fixed
