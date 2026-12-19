@@ -1,0 +1,3 @@
+kind: Added
+body: 'The tier file of the merge check, .github/merge-tiers.toml: the paths that go to the owner, the content rules, and the prompt files of design 0011.'
+time: 2026-12-19T18:55:00.000000+00:00
