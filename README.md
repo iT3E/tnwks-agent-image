@@ -610,6 +610,11 @@ CI from [iT3E/github-workflows](https://github.com/iT3E/github-workflows);
 
 - Changes go through PRs, never straight to `main`. Merge only when every
   check is green (`gh-merge-safe.sh <pr> iT3E/tnwks-agent-image`).
+- A PR of the infra agent also needs the approving review of the owner on
+  its head and a green `Merge gate` of the merge check. The tier file
+  `.github/merge-tiers.toml` (read from `main`) sends the build, the
+  plugin lists, the approval plugin and the workflows to the owner; the
+  rest goes to the model of the merge check.
 - `task precommit:init` installs the hooks: betterleaks, the privacy
   denylist (staged files, git identity, commit message) and ruff format.
 - Each PR adds a Changie fragment (`changie new`) or carries the
