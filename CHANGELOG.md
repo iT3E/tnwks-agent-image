@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.29.0 - 2026-12-19
+
+### Changed
+
+* README: how a pull request of the infra agent merges here (the owner review and the Merge gate of the tier file).
+
 ## v0.28.1 - 2026-12-19
 
 ### Fixed
