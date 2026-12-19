@@ -52,21 +52,11 @@ jobs:
       contents: write
       # dispatch build.yaml on the tag
       actions: write
-<<<<<<< before updating
-    uses: iT3E/github-workflows/.github/workflows/release.yaml@ba4a712f8ff404d6d09838d7084b58516ddb47af # v1.17.0
-=======
     uses: iT3E/github-workflows/.github/workflows/release.yaml@28531c83667d6844384a9f50b4d75d948e7c0b67 # v1.17.4
->>>>>>> after updating
     with:
       bump: ${{ inputs.bump || 'auto' }}
       build-workflow: "build.yaml"
       auto-fragment: "Dependency updates"
-<<<<<<< before updating
-      # main has a ruleset that GITHUB_TOKEN can't bypass: the release
-      # GitHub App, a bypass actor of it, pushes the release commit and tag
-      # (tnwks-ops, the GitHub Terraform root).
-=======
->>>>>>> after updating
       app-client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
       # The release job takes RELEASE_APP_PRIVATE_KEY from the environment
       # release, which deploys from main only (the GitHub Terraform root of
