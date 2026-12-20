@@ -210,6 +210,17 @@ COPY image/patch-skill-workshop-review-idle.mjs /tmp/patch-skill-workshop-review
 RUN node /tmp/patch-skill-workshop-review-idle.mjs /app/dist \
  && rm /tmp/patch-skill-workshop-review-idle.mjs
 
+# A phrase at the start of a Talk voice turn ("think hard", "back to low")
+# sets the thinking level of that turn and of the later voice turns of its
+# chat when the pod sets TNWKS_TALK_VOICE_THINKING=1. Typed chat keeps its
+# level. With the var unset the product behaves as released. The step stops
+# the build when it does not find its place exactly once, and it checks the
+# switch and the patched file (README.md, "The thinking level of Talk by
+# voice").
+COPY image/patch-talk-voice-thinking.mjs /tmp/patch-talk-voice-thinking.mjs
+RUN node /tmp/patch-talk-voice-thinking.mjs /app/dist \
+ && rm /tmp/patch-talk-voice-thinking.mjs
+
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="tnwks-agent-image" \
