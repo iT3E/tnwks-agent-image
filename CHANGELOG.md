@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.30.0 - 2026-12-20
+
+### Changed
+
+* Template app-repo-template v0.20.3 (shared workflows v1.17.4), with the conflict in the release workflow resolved.
+
 ## v0.29.0 - 2026-12-19
 
 ### Changed
