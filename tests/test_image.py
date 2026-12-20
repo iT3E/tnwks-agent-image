@@ -297,6 +297,57 @@ class ImageContract(unittest.TestCase):
             out, {"none": False, "unset": False, "set": False, "perKey": True, "timer": True}
         )
 
+    def test_talk_voice_thinking_switch(self):
+        # The patched thinking of a Talk turn in the product: with the var
+        # unset a split Talk turn runs at consultThinkingLevel as released;
+        # with the var set "think hard" at the start sets high for this and
+        # the later voice turns of the chat, a typed turn keeps its level,
+        # and "back to low" returns to consultThinkingLevel. A switch logs.
+        script = (
+            "const fs = require('fs');"
+            "const file = fs.readFileSync('/opt/openclaw/talk-voice-thinking.patched', 'utf8').trim();"
+            "const done = out => process.stdout.write('RESULT ' + JSON.stringify(out) + '\\n');"
+            "import(file).then(async m => {"
+            "const f = Object.values(m).find(v => v && v.name === 'normalizeChatSendRequest');"
+            "let n = 0;"
+            "const send = async (message, talk) => {"
+            "const r = await f({params: {sessionKey: 'agent:test:dashboard:talk', message,"
+            " idempotencyKey: 'talk-' + ++n, ...(talk ? {useTalkSettings: true} : {})},"
+            " client: null, talkSettings: {consultThinkingLevel: 'low'}});"
+            "return r.ok ? r.value.p.thinking ?? null : 'error ' + r.error;"
+            "};"
+            "const out = {};"
+            "delete process.env.TNWKS_TALK_VOICE_THINKING;"
+            "out.unset = await send('Think hard, why?', true);"
+            "process.env.TNWKS_TALK_VOICE_THINKING = '1';"
+            "out.said = await send('Think hard, why?', true);"
+            "out.later = await send('And then?', true);"
+            "out.typed = await send('A typed question', false);"
+            "out.back = await send('Back to low. Thanks.', true);"
+            "out.after = await send('One more?', true);"
+            "done(out);"
+            "}).catch(error => done({error: String(error)}));"
+        )
+        lines = in_image("-e", script, entrypoint="node").stdout.splitlines()
+        result = [line.split("RESULT ", 1)[1] for line in lines if "RESULT " in line]
+        self.assertEqual(len(result), 1, lines[-5:])
+        self.assertEqual(
+            json.loads(result[0]),
+            {
+                "unset": "low",
+                "said": "high",
+                "later": "high",
+                "typed": None,
+                "back": "low",
+                "after": "low",
+            },
+        )
+        switch = (
+            "talk-voice-thinking session=agent:test:dashboard:talk"
+            " turn=split thinking=high source=said:think_hard"
+        )
+        self.assertTrue(any(switch in line for line in lines), lines[-5:])
+
     def test_nothing_of_a_trust_domain(self):
         # No file in the state, archive and config paths of the user, and no
         # config or env file anywhere outside the code of the product. As

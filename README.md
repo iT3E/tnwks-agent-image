@@ -33,6 +33,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | Env, set by the pod | `XDG_CACHE_HOME=/home/node/.openclaw/.cache` |
 | Env, optional | `TNWKS_SKILL_WORKSHOP_SANDBOXED=1` gives sandboxed runs the `skill_workshop` tool and the background review of the workshop. Unset, the product behaves as released ("The skill workshop in sandboxed runs") |
 | Env, optional | `TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1` lets a background review of the workshop start when its own chat is idle, while other chats of the gateway still run. Unset, the review waits until no run is active on the gateway, as released ("The skill workshop review and other chats") |
+| Env, optional | `TNWKS_TALK_VOICE_THINKING=1` lets a spoken "think hard" or "back to low" at the start of a Talk voice turn set the thinking level of that turn and of the later voice turns of the chat. It needs `talk.consultThinkingLevel` in the config. Unset, the product behaves as released ("The thinking level of Talk by voice") |
 | Env, secret | `OPENCLAW_GATEWAY_TOKEN` (the gateway), `LITELLM_API_KEY` (the model gateway, named in the config as `${LITELLM_API_KEY}`), `TELEGRAM_BOT_TOKEN` (the Telegram channel), `BRAVE_API_KEY` (the Brave provider of `web_search`, read from the env by the plugin, not named in the config). Each other private value of the config is a `${NAME}` in the config and an env var from a Secret |
 
 The product runs `openclaw doctor --fix` in its own entrypoint script, and
@@ -96,6 +97,43 @@ the product behaves as released.
   and needs a person. It then checks the patched wait, and writes the paths
   of the two files it changed to
   `/opt/openclaw/skill-workshop-review-idle.patched` for the image test.
+
+## The thinking level of Talk by voice
+
+The product runs each voice turn of Talk at `talk.consultThinkingLevel` of
+the config: each split STT/TTS turn (`chat.send` with `useTalkSettings`)
+and each realtime consult. It is an override for one turn, so typed chat and
+the saved thinking level of the chat do not change. A spoken `/think` is no
+command in Talk, so the level cannot change by voice.
+
+The image adds a spoken switch (`image/patch-talk-voice-thinking.mjs`, in
+the last stage of the Dockerfile): on a pod with
+`TNWKS_TALK_VOICE_THINKING=1`, a phrase at the start of what was said sets
+the level of that turn and of every later voice turn of the same chat.
+
+| Said at the start | Level |
+| --- | --- |
+| "think hard", "think harder", "think high", "high thinking" | `high` |
+| "back to low", "back to normal", "think low", "low thinking", "normal thinking" | `talk.consultThinkingLevel` again |
+
+- Case, punctuation before the phrase and a comma or full stop after it do
+  not matter ("Think hard, why is the pod down?"). The phrase must come
+  first and end at a word.
+- Typed turns never read or change the level. An explicit `thinking` on a
+  split Talk request still wins.
+- The phrase stays in the message: the transcript shows what was said, and
+  the model reads it too.
+- The level lives in the memory of the gateway, per session key, for at most
+  256 chats. A restart of the pod goes back to `talk.consultThinkingLevel`.
+- Each voice turn logs `talk-voice-thinking session=<key>
+  turn=split|consult thinking=<level> source=said:<phrase>|sticky|default`.
+- With the var unset, or with no `talk.consultThinkingLevel` in the
+  config, the product behaves as released.
+- The step stops the build when it does not find its place exactly once in
+  `/app/dist`, so a product update that moves or changes it fails CI and
+  needs a person. It checks the switch and the syntax of the patched file,
+  and writes the path of that file to
+  `/opt/openclaw/talk-voice-thinking.patched` for the image test.
 
 ## The official plugins
 
