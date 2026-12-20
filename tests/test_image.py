@@ -14,6 +14,9 @@ first, on a workstation and in CI.
 - The skill workshop review wait of the product is patched: given the key of
   a chat and with TNWKS_SKILL_WORKSHOP_REVIEW_PER_SESSION=1 it asks that chat
   only, and the review timer passes the key.
+- The image cap of the product is patched: the attachment policy of the
+  gateway keeps 6 MiB per image with TNWKS_MAX_IMAGE_MB unset, and takes its
+  value with it set.
 - The official plugins step installs each plugin of official-plugins.txt
   with no network, as a verified official install, again at each run. It
   replaces changed code and a changed install record, and it stops the start
@@ -295,6 +298,33 @@ class ImageContract(unittest.TestCase):
         out = json.loads(in_image("-e", script, entrypoint="node").stdout)
         self.assertEqual(
             out, {"none": False, "unset": False, "set": False, "perKey": True, "timer": True}
+        )
+
+    def test_max_image_bytes_switch(self):
+        # The patched image cap of the product: the attachment policy of the
+        # gateway keeps the released 6 MiB with the var unset or not a
+        # positive number, and takes TNWKS_MAX_IMAGE_MB with it set.
+        script = (
+            "const fs = require('fs');"
+            "const { execFileSync } = require('child_process');"
+            "const { pathToFileURL } = require('url');"
+            "const [policy, ...files] = fs.readFileSync('/opt/openclaw/max-image-bytes.patched', 'utf8').trim().split('\\n');"
+            "const probe = (value) => {"
+            "const env = { ...process.env }; delete env.TNWKS_MAX_IMAGE_MB;"
+            "if (value !== undefined) env.TNWKS_MAX_IMAGE_MB = value;"
+            "const code = 'const m = await import(' + JSON.stringify(pathToFileURL(policy).href) + ');'"
+            " + 'const f = Object.values(m).find(v => typeof v === \"function\" && v.name === \"resolveChatAttachmentPolicy\");'"
+            " + 'console.log(f({}).maxImageBytes);';"
+            "return Number(execFileSync(process.execPath, ['--input-type=module', '-e', code], { env }).toString().trim().split('\\n').pop());"
+            "};"
+            "const out = { unset: probe(), set: probe('16'), invalid: probe('zero') };"
+            "out.files = files.length > 0 && files.every(f => fs.readFileSync(f, 'utf8').includes('process?.env?.TNWKS_MAX_IMAGE_MB'));"
+            "console.log(JSON.stringify(out));"
+        )
+        out = json.loads(in_image("-e", script, entrypoint="node").stdout)
+        self.assertEqual(
+            out,
+            {"unset": 6 * 1024 * 1024, "set": 16 * 1024 * 1024, "invalid": 6 * 1024 * 1024, "files": True},
         )
 
     def test_nothing_of_a_trust_domain(self):

@@ -97,6 +97,40 @@ the product behaves as released.
   of the two files it changed to
   `/opt/openclaw/skill-workshop-review-idle.patched` for the image test.
 
+## The image cap of chat attachments
+
+The product caps each image of a chat at 6 MiB (`MAX_IMAGE_BYTES` of
+media-core), whatever `agents.defaults.mediaMaxMb` says: the gateway
+advertises `min(mediaMaxMb, frame budget, 6 MiB)` to the Control UI, which
+refuses a bigger photo with "File too large" before it sends it, and the
+gateway refuses one that comes through anyway. The browser shrinks only
+static PNGs; a phone camera JPEG is often 8 to 12 MB, so it fails. Upstream
+keeps the 6 MiB on purpose and closed the requests to make it configurable
+(openclaw/openclaw#114102, #166757, #183173). The image changes the
+definition of the constant (`image/patch-max-image-bytes.mjs`, in the last
+stage of the Dockerfile): a pod with `TNWKS_MAX_IMAGE_MB` set to a positive
+number takes images up to that many MiB. With the var unset, or not a
+positive number, the product behaves as released.
+
+- The one constant moves both places: the cap the gateway advertises to the
+  Control UI, and the check of the gateway on `chat.send`. Channel media
+  that read the image cap of media-core take the same value.
+- What stays: the whole message still fits one WebSocket frame (25 MiB,
+  about 18.5 MiB of files after base64), and `mediaMaxMb` (20 MiB by
+  default) still caps each attachment, so a value above about 18 changes
+  nothing more. The gateway still shrinks each image to the limits of the
+  model before the model sees it.
+- The cost: a pod decodes a bigger image in memory (a 48 MP photo is about
+  190 MB of pixels while it is shrunk).
+- The step stops the build when it finds no definition of the constant in
+  `/app/dist` or `/app/node_modules/@openclaw` (it patches each one it
+  finds), or not exactly one file with the attachment policy of the gateway,
+  so a product update that moves or changes them fails CI and needs a
+  person. It then checks that policy with the var unset and set, and writes
+  the path of the policy file and of each patched file to
+  `/opt/openclaw/max-image-bytes.patched` for the image test.
+
+
 ## The official plugins
 
 A sandboxed session of the product uses a `web_search` provider only when

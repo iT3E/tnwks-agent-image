@@ -210,6 +210,16 @@ COPY image/patch-skill-workshop-review-idle.mjs /tmp/patch-skill-workshop-review
 RUN node /tmp/patch-skill-workshop-review-idle.mjs /app/dist \
  && rm /tmp/patch-skill-workshop-review-idle.mjs
 
+# The image cap of chat attachments: a pod with TNWKS_MAX_IMAGE_MB takes
+# images up to that many MiB instead of the 6 MiB of the product. With the
+# var unset the product behaves as released. The step stops the build when
+# it finds no definition of the cap or not one attachment policy, and it
+# checks the policy both ways (README.md, "The image cap of chat
+# attachments").
+COPY image/patch-max-image-bytes.mjs /tmp/patch-max-image-bytes.mjs
+RUN node /tmp/patch-max-image-bytes.mjs /app/dist \
+ && rm /tmp/patch-max-image-bytes.mjs
+
 ARG VERSION=dev
 ARG REVISION=unknown
 LABEL org.opencontainers.image.title="tnwks-agent-image" \

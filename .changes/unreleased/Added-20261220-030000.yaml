@@ -1,0 +1,3 @@
+kind: Added
+body: 'The image cap of chat attachments: a pod with TNWKS_MAX_IMAGE_MB takes images up to that many MiB. The product caps each image at 6 MiB, so the Control UI refused an ordinary phone photo with "File too large". With the var unset the product behaves as released.'
+time: 2026-12-20T03:00:00.000000000+00:00
