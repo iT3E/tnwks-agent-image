@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.32.0 - 2026-12-20
+
+### Changed
+
+* The README describes the merge rules of main, the two rulesets, CODEOWNERS and the reviews of the reviewer App (design 0011 v1.3).
+
 ## v0.31.0 - 2026-12-20
 
 ### Added
