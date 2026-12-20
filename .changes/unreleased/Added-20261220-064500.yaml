@@ -1,3 +1,0 @@
-kind: Added
-body: A CODEOWNERS file holds the owner-only paths of the tier file (design 0011 v1.3), so the ruleset of main can ask for the review of the owner on them.
-time: 2026-12-20T06:45:00.000000Z

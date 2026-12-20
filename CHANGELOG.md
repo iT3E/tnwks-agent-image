@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.31.0 - 2026-12-20
+
+### Added
+
+* A CODEOWNERS file holds the owner-only paths of the tier file (design 0011 v1.3), so the ruleset of main can ask for the review of the owner on them.
+
 ## v0.30.0 - 2026-12-20
 
 ### Changed
