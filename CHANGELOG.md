@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.34.1 - 2026-12-21
+
+### Fixed
+
+* The lab build gets PRIVACY_TERMS. lab.yaml now passes its secrets to the reusable lab-build.yaml (secrets: inherit): on the first push build the privacy gate of lab-build.yaml read an empty PRIVACY_TERMS and failed before any build.
+
 ## v0.34.0 - 2026-12-21
 
 ### Changed
