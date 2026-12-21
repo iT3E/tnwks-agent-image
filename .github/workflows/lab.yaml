@@ -112,6 +112,11 @@ jobs:
       contents: read
       packages: write
     uses: ./.github/workflows/lab-build.yaml
+    # A called workflow gets no secret by default, not even the secrets of
+    # the environment privacy that its job names: PRIVACY_TERMS was empty in
+    # the privacy gate of the first push build. Only lab-build.yaml of this
+    # repository is called.
+    secrets: inherit
     with:
       poc: ${{ matrix.poc }}
       upstream_ref: ${{ matrix.upstream_ref }}
