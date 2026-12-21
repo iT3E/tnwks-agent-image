@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.34.2 - 2026-12-21
+
+### Fixed
+
+* The lab build of OpenClaw takes the opt-in plugins of the upstream release image (OPENCLAW_EXTENSIONS diagnostics-otel and codex), so the image test of tnwks-agent-image-lab finds diagnostics-otel and the lab image is pushed.
+
 ## v0.34.1 - 2026-12-21
 
 ### Fixed

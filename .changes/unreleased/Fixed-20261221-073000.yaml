@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The lab build of OpenClaw takes the opt-in plugins of the upstream release image (OPENCLAW_EXTENSIONS diagnostics-otel and codex), so the image test of tnwks-agent-image-lab finds diagnostics-otel and the lab image is pushed.'
-time: 2026-12-21T07:30:00.000000Z
