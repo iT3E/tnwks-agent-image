@@ -188,7 +188,8 @@ step stops the start for an install record of a plugin that
 ## What is in it
 
 - **The product:** `ghcr.io/openclaw/openclaw` at a release and its digest
-  (the first `FROM` line of the [`Dockerfile`](Dockerfile)).
+  (the default of the `PRODUCT_IMAGE` argument of the
+  [`Dockerfile`](Dockerfile), the base of its `product` stage).
 - **The OpenShell CLI:** the static build from the GitHub release of
   OpenShell. The `openshell-release` stage of the Dockerfile pins the
   release: the sandbox runtime image of OpenShell at a tag and its digest.
@@ -492,7 +493,7 @@ repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the first `FROM` | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
+| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
@@ -532,6 +533,32 @@ old one. The workflow `image-age.yaml` runs it each day and on demand.
 Run it locally: `bin/image-age`. The unit tests use recorded registry
 answers in [`tests/image-age/`](tests/image-age): `cd tests && python3 -m
 unittest -v test_image_age`.
+
+## The lab image
+
+The lab builds a POC of OpenClaw for the agents-lab trust domain: OpenClaw
+at an upstream tag with a series of patches, and this image on top of it.
+There is no fork of openclaw/openclaw. Each POC is a `git format-patch`
+series in its own directory of [`lab/patches/`](lab/patches)
+([`lab/README.md`](lab/README.md) says how to write, rebase and promote
+one).
+
+- **The product argument:** the `product` stage is
+  `FROM ${PRODUCT_IMAGE}`. Its default is the pinned release and its
+  digest, so a release build is the same as before, and Renovate still
+  moves the pin: it reads the default through the `FROM` line.
+- **The workflow:** [`lab.yaml`](.github/workflows/lab.yaml), by hand
+  from main, with the inputs `poc` (a directory of `lab/patches/`) and
+  `upstream_ref` (default: the tag of prod's product release). Its first
+  job applies the series to the tag, builds upstream's own Dockerfile and
+  pushes `ghcr.io/it3e/openclaw-lab:<poc>-<shortsha>`. The second builds
+  this image with `PRODUCT_IMAGE` set to that image by digest, runs
+  `bin/image-test` on it, and pushes
+  `ghcr.io/it3e/tnwks-agent-image-lab:<poc>-<shortsha>`. The job summary
+  lists both digests.
+- **Never a release:** the lab pushes no `latest` and no version tag, and
+  never pushes `ghcr.io/it3e/tnwks-agent-image`. tnwks-ops runs a lab
+  image in agents-lab only, pinned by digest.
 
 ## The tests
 
