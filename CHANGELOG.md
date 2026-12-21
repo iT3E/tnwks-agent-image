@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.35.0 - 2026-12-21
+
+### Added
+
+* The release image builds on OpenClaw with the patch series of patches/openclaw/ (its README) applied to the upstream tag of the pin, pushed as ghcr.io/it3e/openclaw-patched:<version>-<series hash>. Every pull request re-applies the series, so an OpenClaw bump that conflicts fails CI instead of shipping without it. The first series adds a mute button to web Talk calls.
+
 ## v0.34.3 - 2026-12-21
 
 ### Fixed

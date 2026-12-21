@@ -1,3 +1,0 @@
-kind: Added
-body: 'The release image builds on OpenClaw with the patch series of patches/openclaw/ (its README) applied to the upstream tag of the pin, pushed as ghcr.io/it3e/openclaw-patched:<version>-<series hash>. Every pull request re-applies the series, so an OpenClaw bump that conflicts fails CI instead of shipping without it. The first series adds a mute button to web Talk calls.'
-time: 2026-12-21T17:25:00.000000000+00:00
