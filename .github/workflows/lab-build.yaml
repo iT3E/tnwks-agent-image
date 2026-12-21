@@ -1,0 +1,258 @@
+---
+name: "Lab build"
+
+# The lab build of one POC (lab/README.md), called by lab.yaml once per POC:
+# OpenClaw at an upstream tag with the patch series of lab/patches/<poc>/,
+# then this repository's image on top of it (the build argument
+# PRODUCT_IMAGE). Only from main: both images are public, and the privacy
+# terms of the gate before the push come from the environment privacy, which
+# deploys from main. The tags are <poc>-<shortsha>, the short SHA of the
+# patched OpenClaw commit. Never latest and never a version tag, which name
+# releases, and never the release image ghcr.io/it3e/tnwks-agent-image.
+# lab.yaml holds the concurrency per POC.
+on:
+  workflow_call:
+    inputs:
+      poc:
+        description: "The POC: a directory of lab/patches/"
+        type: string
+        required: true
+      upstream_ref:
+        description: "The openclaw/openclaw tag the series applies to"
+        type: string
+        required: true
+
+permissions: {}
+
+jobs:
+  openclaw:
+    name: openclaw
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # PRIVACY_TERMS for the gate before the push.
+    environment: privacy
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ref: ${{ steps.patch.outputs.ref }}
+      tag: ${{ steps.patch.outputs.tag }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the inputs
+        env:
+          POC: ${{ inputs.poc }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::run the lab from main, not $GITHUB_REF (lab/README.md)"
+            exit 1
+          fi
+          if ! [[ "$POC" =~ ^[a-z0-9][a-z0-9-]*$ ]] || [ ! -d "lab/patches/$POC" ]; then
+            echo "::error::poc must be a directory of lab/patches/, not '$POC'"
+            exit 1
+          fi
+          if ! compgen -G "lab/patches/$POC/*.patch" > /dev/null; then
+            echo "::error::lab/patches/$POC has no patch yet"
+            exit 1
+          fi
+          if ! [[ "$UPSTREAM_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+            echo "::error::upstream_ref must be a tag of openclaw/openclaw, not '$UPSTREAM_REF'"
+            exit 1
+          fi
+
+      # The images are public, and the series goes into them. The same
+      # check as the release build, on the tree of this run.
+      - name: Privacy gate
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: bash bin/privacy-check
+
+      # A shallow fetch of the one tag: the full repository is large. A fixed
+      # committer, and the author date as the commit date, so the same tag
+      # and series always give the same commit and so the same image tag.
+      - name: Fetch OpenClaw and apply the series
+        id: patch
+        env:
+          POC: ${{ inputs.poc }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          set -euo pipefail
+          src="$RUNNER_TEMP/openclaw"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 --no-tags https://github.com/openclaw/openclaw.git "$UPSTREAM_REF"
+          git -C "$src" checkout -q --detach FETCH_HEAD
+          base="$(git -C "$src" rev-parse HEAD)"
+          git -C "$src" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
+            am --committer-date-is-author-date "$GITHUB_WORKSPACE/lab/patches/$POC/"*.patch
+          head="$(git -C "$src" rev-parse HEAD)"
+          tag="$POC-$(printf '%s' "$head" | cut -c1-7)"
+          git -C "$src" log --format='%h %s' "$base..$head"
+          {
+            echo "src=$src"
+            echo "base=$base"
+            echo "head=$head"
+            echo "tag=$tag"
+            echo "ref=ghcr.io/it3e/openclaw-lab:$tag"
+            echo "created=$(git -C "$src" log -1 --format=%cI)"
+          } >> "$GITHUB_OUTPUT"
+
+      # The build of upstream's Dockerfile needs more disk than the runner
+      # has free.
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Upstream's own Dockerfile and default target. The source label links
+      # the package to this repository, so GITHUB_TOKEN can push it.
+      - name: Build and push OpenClaw
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.patch.outputs.src }}
+          platforms: linux/amd64
+          push: true
+          provenance: false
+          tags: ${{ steps.patch.outputs.ref }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=openclaw-lab
+            org.opencontainers.image.version=${{ steps.patch.outputs.tag }}
+            org.opencontainers.image.revision=${{ steps.patch.outputs.head }}
+          build-args: |
+            GIT_COMMIT=${{ steps.patch.outputs.head }}
+            OPENCLAW_BUILD_TIMESTAMP=${{ steps.patch.outputs.created }}
+
+      - name: Summary
+        env:
+          REF: ${{ steps.patch.outputs.ref }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          BASE: ${{ steps.patch.outputs.base }}
+          HEAD_SHA: ${{ steps.patch.outputs.head }}
+          UPSTREAM_REF: ${{ inputs.upstream_ref }}
+        run: |
+          {
+            echo "### OpenClaw lab image"
+            echo '```'
+            echo "$REF@$DIGEST"
+            echo "base: openclaw/openclaw $UPSTREAM_REF ($BASE)"
+            echo "patched: $HEAD_SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  image:
+    name: image
+    needs: ["openclaw"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan
+        id: plan
+        env:
+          TAG: ${{ needs.openclaw.outputs.tag }}
+          PRODUCT_REF: ${{ needs.openclaw.outputs.ref }}
+          PRODUCT_DIGEST: ${{ needs.openclaw.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "$PRODUCT_DIGEST" in
+            sha256:*) ;;
+            *) echo "::error::no digest of the OpenClaw lab image"; exit 1 ;;
+          esac
+          {
+            echo "product=$PRODUCT_REF@$PRODUCT_DIGEST"
+            echo "ref=ghcr.io/it3e/tnwks-agent-image-lab:$TAG"
+            echo "local=tnwks-agent-image-lab:ci"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build (local, for the tests)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ steps.plan.outputs.local }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=tnwks-agent-image-lab
+          build-args: |
+            PRODUCT_IMAGE=${{ steps.plan.outputs.product }}
+            VERSION=lab-${{ needs.openclaw.outputs.tag }}
+            REVISION=${{ github.sha }}
+
+      # The image test of build.yaml, with the kind cluster of CI.
+      - name: Test the image
+        env:
+          IMAGE_REF: ${{ steps.plan.outputs.local }}
+        run: bin/image-test "$IMAGE_REF"
+
+      # The image the test passed, not a rebuild.
+      - name: Push
+        id: push
+        env:
+          LOCAL: ${{ steps.plan.outputs.local }}
+          REF: ${{ steps.plan.outputs.ref }}
+        run: |
+          set -euo pipefail
+          docker tag "$LOCAL" "$REF"
+          docker push "$REF"
+          digest="$(docker inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$REF" \
+            | grep -F "${REF%:*}@" | head -n 1 | cut -d@ -f2)"
+          case "$digest" in
+            sha256:*) ;;
+            *) echo "::error::no digest after the push of $REF"; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          PRODUCT: ${{ steps.plan.outputs.product }}
+          REF: ${{ steps.plan.outputs.ref }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          {
+            echo "### Lab images"
+            echo '```'
+            echo "openclaw-lab:          $PRODUCT"
+            echo "tnwks-agent-image-lab: $REF@$DIGEST"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
