@@ -55,7 +55,12 @@ it as the agent pod of each trust domain, pinned by `:<version>@sha256`.
   main that changes `lab/patches/` (or by hand from main) and, through
   `lab-build.yaml`, pushes only `<poc>-<shortsha>` tags of `openclaw-lab` and
   `tnwks-agent-image-lab`, never this image and never a release tag.
-- Checks: `build.yaml` (compileall, the Docker build and its tests), `privacy`, `betterleaks`, `changelog`,
+- The patches of the product (`patches/openclaw/`, its README): every
+  build applies the series to the upstream tag of the pin (`openclaw
+  check`), and a release builds on the patched OpenClaw. A Renovate bump
+  of OpenClaw whose series no longer applies fails: rebase the series in
+  that PR (`lab/README.md`, "Rebase on a new release").
+- Checks: `build.yaml` (compileall, the Docker build and its tests, the openclaw check), `privacy`, `betterleaks`, `changelog`,
   `actionlint` (workflow changes only), and the labeler. Locally: `task test`.
   `image-age.yaml` runs `bin/image-age` each day: it fails when a newer
   stable OpenClaw release is more than 14 days old (README).

@@ -97,6 +97,15 @@ git format-patch --zero-commit --no-signature \
 `--3way` needs the old tag too, which the fetch above brings. Then run
 the lab with `upstream_ref` set to the new tag.
 
+## Ship a POC in the release image
+
+A POC that should reach prod before upstream takes it moves to the series
+of the release image, [`patches/openclaw/`](../patches/openclaw) (its
+README): rebased on the tag of the Dockerfile pin, with a row in that
+README on why it is there. The release build applies it the same way
+(`openclaw-build.yaml`). `pwa-talk-mute` ships there; its copy here stays
+on the lab's base.
+
 ## Promote a POC upstream
 
 A POC that works becomes a pull request to openclaw/openclaw. GitHub opens

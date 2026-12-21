@@ -10,8 +10,10 @@
 # The product, at one release and its digest. Renovate moves the tag and the
 # digest together: it reads this default through the FROM below and rewrites
 # this line. A patch release merges when CI is green; a new monthly line waits
-# for the owner. A release build passes no PRODUCT_IMAGE, so it builds on this
-# pin. Only the lab passes another image (lab/README.md).
+# for the owner. With a series in patches/openclaw/, the release build
+# passes PRODUCT_IMAGE: OpenClaw of this release's tag with the series
+# applied (openclaw-build.yaml, patches/openclaw/README.md). With none, it
+# builds on this pin. The lab passes its own image (lab/README.md).
 ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.17@sha256:8501b748d5711823652a2cd10daec7db758043f1f1ba095cbbcb103fc5953790
 FROM ${PRODUCT_IMAGE} AS product
 

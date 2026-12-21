@@ -189,7 +189,10 @@ step stops the start for an install record of a plugin that
 
 - **The product:** `ghcr.io/openclaw/openclaw` at a release and its digest
   (the default of the `PRODUCT_IMAGE` argument of the
-  [`Dockerfile`](Dockerfile), the base of its `product` stage).
+  [`Dockerfile`](Dockerfile), the base of its `product` stage). With a
+  series in [`patches/openclaw/`](patches/openclaw), the release builds on
+  OpenClaw of the same release's tag with that series applied ("The patches
+  of the product" below).
 - **The OpenShell CLI:** the static build from the GitHub release of
   OpenShell. The `openshell-release` stage of the Dockerfile pins the
   release: the sandbox runtime image of OpenShell at a tag and its digest.
@@ -493,7 +496,7 @@ repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it |
+| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. The `openclaw check` of the PR re-applies the series of `patches/openclaw/` to the new tag |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
@@ -534,6 +537,32 @@ Run it locally: `bin/image-age`. The unit tests use recorded registry
 answers in [`tests/image-age/`](tests/image-age): `cd tests && python3 -m
 unittest -v test_image_age`.
 
+## The patches of the product
+
+The release image can carry changes to OpenClaw before upstream ships
+them: a `git format-patch` series in
+[`patches/openclaw/`](patches/openclaw), whose README says why each patch
+is there and when it goes.
+
+- **The build:** `build.yaml` calls
+  [`openclaw-build.yaml`](.github/workflows/openclaw-build.yaml). It
+  fetches the upstream tag of the pin (`v<version>` of the default of
+  `PRODUCT_IMAGE`), applies the series with `git am`, and builds
+  upstream's own Dockerfile with the `OPENCLAW_EXTENSIONS` of upstream's
+  release image.
+- **On a pull request and main** (the `openclaw check` job): it applies
+  and builds, and pushes nothing. A patch that does not apply fails the
+  check, so a Renovate bump of OpenClaw that conflicts with the series
+  stops there until the series is rebased in that pull request.
+- **On a release tag** (the `openclaw` job): it pushes
+  `ghcr.io/it3e/openclaw-patched:<upstream version>-<series hash>` (the
+  first 12 hex digits of the sha256 of the patch files), and the image job
+  builds the release with `PRODUCT_IMAGE` set to it by digest, then tests
+  it. The image job waits for that job: a release never goes out without
+  the series.
+- **No series:** with no `.patch` file in the directory nothing is built,
+  and the release builds on the pin of the Dockerfile, as before.
+
 ## The lab image
 
 The lab builds a POC of OpenClaw for the agents-lab trust domain: OpenClaw
@@ -545,7 +574,8 @@ one).
 
 - **The product argument:** the `product` stage is
   `FROM ${PRODUCT_IMAGE}`. Its default is the pinned release and its
-  digest, so a release build is the same as before, and Renovate still
+  digest, so a build with no argument is the pinned release (the release build
+  passes the patched OpenClaw of `patches/openclaw/`), and Renovate still
   moves the pin: it reads the default through the `FROM` line.
 - **The workflow:** [`lab.yaml`](.github/workflows/lab.yaml), by hand
   from main, with the inputs `poc` (a directory of `lab/patches/`) and

@@ -34,15 +34,59 @@ jobs:
     with:
       python-version: "3.12"
 
+  # OpenClaw with the series of patches/openclaw/ (its README.md), at the
+  # upstream tag of the PRODUCT_IMAGE pin, through openclaw-build.yaml of
+  # this repository. A local addition to this managed file: keep it on a
+  # template update. On a pull request and main the series applies and the
+  # image builds, beside the image job, and nothing is pushed: a patch that
+  # does not apply (a Renovate bump of OpenClaw) fails this check.
+  openclaw-check:
+    name: openclaw check
+    if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/openclaw-build.yaml
+    with:
+      series: patches/openclaw
+      image: ghcr.io/it3e/openclaw-patched
+      push: false
+
+  # On a v* tag the same build is pushed, as
+  # ghcr.io/it3e/openclaw-patched:<upstream version>-<series hash>, and the
+  # image job builds the release FROM it, by digest. With no patch in the
+  # series nothing is pushed and the release builds on the pin, as before.
+  openclaw:
+    name: openclaw
+    if: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/openclaw-build.yaml
+    with:
+      series: patches/openclaw
+      image: ghcr.io/it3e/openclaw-patched
+      push: true
+    secrets:
+      PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+
   image:
     name: image
-    needs: ["python"]
+    needs: ["python", "openclaw"]
+    # On a v* tag only after the openclaw job: never a release without the
+    # series. Elsewhere that job is skipped and the image builds on the pin.
+    if: >-
+      ${{ !cancelled() && needs.python.result == 'success' &&
+      (needs.openclaw.result == 'success' ||
+      (needs.openclaw.result == 'skipped' && !startsWith(github.ref, 'refs/tags/v'))) }}
     permissions:
       contents: read
       packages: write
     uses: iT3E/github-workflows/.github/workflows/image.yaml@85b9e7d6ad87a74601cd6876fb0893cf4ab0f614 # v1.19.0
     with:
       push-main: false
+      # PRODUCT_IMAGE=<patched OpenClaw>@<digest> on a v* tag with a series.
+      build-args: ${{ needs.openclaw.outputs.build-args }}
       privacy-gate: history
       # PRIVACY_TERMS from the environment privacy on runs of main and v*
       # tags (image.yaml passes no environment to a PR run, which pushes

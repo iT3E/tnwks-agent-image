@@ -23,6 +23,8 @@ paths = [
   # lists (a plugin goes in at build time only, the agent can not add one).
   "Dockerfile",
   "image/",
+  # The patch series of OpenClaw that the release image builds on.
+  "patches/",
   "plugins.txt",
   "official-plugins.txt",
   "clawhub-plugins.txt",
