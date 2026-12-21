@@ -1,0 +1,288 @@
+---
+name: "OpenClaw build"
+
+# OpenClaw at an upstream tag with a patch series of this repository
+# applied, built with upstream's own Dockerfile. Called by build.yaml for
+# the series of the release image (patches/openclaw/, its README.md) and by
+# lab-build.yaml for a POC (lab/patches/<poc>/, lab/README.md).
+#
+# git am applies the series to a shallow fetch of the one tag, with no
+# 3-way merge. A patch that does not apply fails the run: nothing is built
+# or pushed without the series. A directory with no .patch file builds
+# nothing and leaves every output empty, so the caller builds on the
+# upstream image of its Dockerfile as before.
+#
+# push false (pull requests, main): apply and build, push nothing. push
+# true: the privacy gate, then build and push <image>:<tag>, from main or a
+# v* tag only (the refs the environment privacy deploys from). Never latest.
+on:
+  workflow_call:
+    inputs:
+      series:
+        description: "The directory of the series, from the repository root"
+        type: string
+        required: true
+      upstream-ref:
+        description: "The openclaw/openclaw tag. Empty: v<version> of the PRODUCT_IMAGE pin of the Dockerfile"
+        type: string
+        default: ""
+      image:
+        description: "The package to push to, ghcr.io/it3e/<name>"
+        type: string
+        required: true
+      tag-prefix:
+        description: "The tag is <prefix>-<hash>. Empty: the upstream version (the tag without its v)"
+        type: string
+        default: ""
+      tag-hash:
+        description: "series: sha256 of the patch files, 12 hex digits. head: the patched commit, 7"
+        type: string
+        default: "series"
+      push:
+        description: "Push the image (from main or a v* tag only)"
+        type: boolean
+        default: false
+    secrets:
+      PRIVACY_TERMS:
+        description: "The privacy denylist, for the gate before a push"
+        required: false
+    outputs:
+      patched:
+        description: "true when the series has a patch, else empty"
+        value: ${{ jobs.openclaw.outputs.patched }}
+      ref:
+        description: "<image>:<tag>"
+        value: ${{ jobs.openclaw.outputs.ref }}
+      tag:
+        description: "The tag"
+        value: ${{ jobs.openclaw.outputs.tag }}
+      head:
+        description: "The patched OpenClaw commit"
+        value: ${{ jobs.openclaw.outputs.head }}
+      digest:
+        description: "The digest of the pushed image (empty if nothing was pushed)"
+        value: ${{ jobs.openclaw.outputs.digest }}
+      build-args:
+        description: "PRODUCT_IMAGE=<ref>@<digest> after a push, else empty"
+        value: ${{ jobs.openclaw.outputs.build-args }}
+
+permissions: {}
+
+jobs:
+  openclaw:
+    name: openclaw
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # PRIVACY_TERMS for the gate before a push. The caller passes the secret
+    # by name (or inherit): a called workflow gets none by default.
+    environment: ${{ inputs.push && 'privacy' || '' }}
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      patched: ${{ steps.plan.outputs.patched }}
+      ref: ${{ steps.patch.outputs.ref }}
+      tag: ${{ steps.patch.outputs.tag }}
+      head: ${{ steps.patch.outputs.head }}
+      digest: ${{ steps.build.outputs.digest }}
+      build-args: ${{ steps.result.outputs.build-args }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Plan
+        id: plan
+        env:
+          SERIES: ${{ inputs.series }}
+          UPSTREAM_REF: ${{ inputs.upstream-ref }}
+          IMAGE: ${{ inputs.image }}
+          TAG_PREFIX: ${{ inputs.tag-prefix }}
+          TAG_HASH: ${{ inputs.tag-hash }}
+          PUSH: ${{ inputs.push }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$SERIES" =~ ^[a-z0-9][a-z0-9/-]*$ ]] || [ ! -d "$SERIES" ]; then
+            echo "::error::series must be a directory of this repository, not '$SERIES'"
+            exit 1
+          fi
+          if ! [[ "$IMAGE" =~ ^ghcr\.io/it3e/[a-z0-9][a-z0-9-]*$ ]]; then
+            echo "::error::image must be ghcr.io/it3e/<name>, not '$IMAGE'"
+            exit 1
+          fi
+          case "$TAG_HASH" in
+            series|head) ;;
+            *) echo "::error::tag-hash must be series or head, not '$TAG_HASH'"; exit 1 ;;
+          esac
+          if [ "$PUSH" = true ]; then
+            if [[ "$EVENT" == pull_request* ]] \
+              || { [ "$GITHUB_REF" != refs/heads/main ] && [[ "$GITHUB_REF" != refs/tags/v* ]]; }; then
+              echo "::error::push only from main or a v* tag, not $EVENT on $GITHUB_REF"
+              exit 1
+            fi
+          fi
+          if ! compgen -G "$SERIES/*.patch" > /dev/null; then
+            echo "No patch in $SERIES: nothing to build, the caller keeps the upstream image."
+            echo "patched=" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ -z "$UPSTREAM_REF" ]; then
+            pin="$(sed -n 's/^ARG PRODUCT_IMAGE=//p' Dockerfile)"
+            if ! [[ "$pin" =~ ^ghcr\.io/openclaw/openclaw:([0-9][0-9A-Za-z.-]*)@sha256:[0-9a-f]{64}$ ]]; then
+              echo "::error::the PRODUCT_IMAGE pin of the Dockerfile is not ghcr.io/openclaw/openclaw:<version>@sha256:<digest>: '$pin'"
+              exit 1
+            fi
+            UPSTREAM_REF="v${BASH_REMATCH[1]}"
+          fi
+          if ! [[ "$UPSTREAM_REF" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]]; then
+            echo "::error::upstream-ref must be a tag of openclaw/openclaw, not '$UPSTREAM_REF'"
+            exit 1
+          fi
+          if [ -z "$TAG_PREFIX" ]; then
+            TAG_PREFIX="${UPSTREAM_REF#v}"
+          fi
+          if ! [[ "$TAG_PREFIX" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::tag-prefix must be part of a tag name, not '$TAG_PREFIX'"
+            exit 1
+          fi
+          {
+            echo "patched=true"
+            echo "upstream_ref=$UPSTREAM_REF"
+            echo "tag_prefix=$TAG_PREFIX"
+            echo "title=${IMAGE##*/}"
+          } >> "$GITHUB_OUTPUT"
+          echo "Series $SERIES on openclaw/openclaw $UPSTREAM_REF, push: $PUSH"
+
+      # The image is public, and the series goes into it. The same check as
+      # the release build, on the tree of this run.
+      - name: Privacy gate
+        if: steps.plan.outputs.patched == 'true' && inputs.push
+        env:
+          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
+        run: bash bin/privacy-check
+
+      # A shallow fetch of the one tag: the full repository is large. A fixed
+      # committer, and the author date as the commit date, so the same tag
+      # and series always give the same commit.
+      - name: Fetch OpenClaw and apply the series
+        id: patch
+        if: steps.plan.outputs.patched == 'true'
+        env:
+          SERIES: ${{ inputs.series }}
+          IMAGE: ${{ inputs.image }}
+          TAG_HASH: ${{ inputs.tag-hash }}
+          UPSTREAM_REF: ${{ steps.plan.outputs.upstream_ref }}
+          TAG_PREFIX: ${{ steps.plan.outputs.tag_prefix }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          src="$RUNNER_TEMP/openclaw"
+          git init -q "$src"
+          git -C "$src" fetch -q --depth 1 --no-tags https://github.com/openclaw/openclaw.git "$UPSTREAM_REF"
+          git -C "$src" checkout -q --detach FETCH_HEAD
+          base="$(git -C "$src" rev-parse HEAD)"
+          if ! git -C "$src" \
+            -c user.name="github-actions[bot]" \
+            -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
+            am --committer-date-is-author-date "$GITHUB_WORKSPACE/$SERIES/"*.patch; then
+            echo "::error::the series of $SERIES does not apply to openclaw/openclaw $UPSTREAM_REF: rebase it on that tag (lab/README.md, Rebase on a new release). Nothing was built."
+            exit 1
+          fi
+          head="$(git -C "$src" rev-parse HEAD)"
+          case "$TAG_HASH" in
+            head) hash="$(printf '%s' "$head" | cut -c1-7)" ;;
+            series) hash="$(cat "$GITHUB_WORKSPACE/$SERIES/"*.patch | sha256sum | cut -c1-12)" ;;
+          esac
+          tag="$TAG_PREFIX-$hash"
+          git -C "$src" log --format='%h %s' "$base..$head"
+          {
+            echo "src=$src"
+            echo "base=$base"
+            echo "head=$head"
+            echo "tag=$tag"
+            echo "ref=$IMAGE:$tag"
+            echo "created=$(git -C "$src" log -1 --format=%cI)"
+          } >> "$GITHUB_OUTPUT"
+
+      # The build of upstream's Dockerfile needs more disk than the runner
+      # has free.
+      - name: Free disk space
+        if: steps.plan.outputs.patched == 'true'
+        run: |
+          set -euo pipefail
+          df -h /
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Set up Buildx
+        if: steps.plan.outputs.patched == 'true'
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        if: steps.plan.outputs.patched == 'true' && inputs.push
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Upstream's own Dockerfile and default target. The source label links
+      # the package to this repository, so GITHUB_TOKEN can push it.
+      - name: Build OpenClaw
+        id: build
+        if: steps.plan.outputs.patched == 'true'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ steps.patch.outputs.src }}
+          platforms: linux/amd64
+          push: ${{ inputs.push }}
+          provenance: false
+          tags: ${{ steps.patch.outputs.ref }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.title=${{ steps.plan.outputs.title }}
+            org.opencontainers.image.version=${{ steps.patch.outputs.tag }}
+            org.opencontainers.image.revision=${{ steps.patch.outputs.head }}
+          # OPENCLAW_EXTENSIONS: the opt-in plugins of the upstream release image
+          # (docker-release-prepare.yml at the tag); the image test needs
+          # diagnostics-otel. Keep it equal to the tag when it moves.
+          build-args: |
+            GIT_COMMIT=${{ steps.patch.outputs.head }}
+            OPENCLAW_EXTENSIONS=diagnostics-otel,codex
+            OPENCLAW_BUILD_TIMESTAMP=${{ steps.patch.outputs.created }}
+
+      # After a push: the product of the caller's image, by digest.
+      - name: Result
+        id: result
+        if: steps.plan.outputs.patched == 'true' && inputs.push
+        env:
+          REF: ${{ steps.patch.outputs.ref }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          case "$DIGEST" in
+            sha256:*) ;;
+            *) echo "::error::no digest after the push of $REF"; exit 1 ;;
+          esac
+          echo "build-args=PRODUCT_IMAGE=$REF@$DIGEST" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        if: steps.plan.outputs.patched == 'true'
+        env:
+          REF: ${{ steps.patch.outputs.ref }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          BASE: ${{ steps.patch.outputs.base }}
+          HEAD_SHA: ${{ steps.patch.outputs.head }}
+          UPSTREAM_REF: ${{ steps.plan.outputs.upstream_ref }}
+          PUSH: ${{ inputs.push }}
+        run: |
+          {
+            echo "### OpenClaw with the series"
+            echo '```'
+            if [ "$PUSH" = true ]; then echo "$REF@$DIGEST"; else echo "$REF (built, not pushed)"; fi
+            echo "base: openclaw/openclaw $UPSTREAM_REF ($BASE)"
+            echo "patched: $HEAD_SHA"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
