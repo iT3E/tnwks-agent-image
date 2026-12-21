@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.34.0 - 2026-12-21
+
+### Changed
+
+* The lab builds by itself. lab.yaml runs on a push to main that changes lab/patches/, builds each POC whose series changed (every POC when the lab workflows change) through the reusable lab-build.yaml, one build per POC at a time, and keeps Run workflow for builds by hand.
+
 ## v0.33.1 - 2026-12-21
 
 ### Fixed
