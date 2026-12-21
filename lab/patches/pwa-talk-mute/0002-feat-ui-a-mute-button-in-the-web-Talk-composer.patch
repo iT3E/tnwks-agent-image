@@ -1,0 +1,172 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "tnwks-infra-agent[bot]"
+ <363358431+tnwks-infra-agent[bot]@users.noreply.github.com>
+Date: Mon, 21 Dec 2026 05:00:01 +0000
+Subject: [PATCH 2/2] feat(ui): a mute button in the web Talk composer
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: 8bit
+
+The composer shows a Mute microphone / Unmute microphone button after the
+stop button while a call is active, with the new micOff icon. While muted
+the status label reads "Microphone muted" in place of "Listening…".
+---
+ ui/src/components/icon-data-tools.ts          |  3 +++
+ ui/src/i18n/locales/en-chat-composer.ts       |  3 +++
+ ui/src/pages/chat/chat-pane-render.ts         |  2 ++
+ .../components/chat-composer-controls.tsx     | 23 ++++++++++++++++++-
+ .../chat/components/chat-composer-frame.ts    |  2 ++
+ .../chat/components/chat-composer-types.ts    |  1 +
+ .../chat/components/chat-voice-activity.tsx   |  5 +++-
+ 7 files changed, 37 insertions(+), 2 deletions(-)
+
+diff --git a/ui/src/components/icon-data-tools.ts b/ui/src/components/icon-data-tools.ts
+index 8d43e25..f530c77 100644
+--- a/ui/src/components/icon-data-tools.ts
++++ b/ui/src/components/icon-data-tools.ts
+@@ -167,6 +167,9 @@ export const toolIconData = {
+   mic: strokePathData(
+     "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+   ),
++  micOff: strokePathData(
++    "M2 2l20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3",
++  ),
+   volume2: strokeIconData([
+     ["polygon", { points: "11 5 6 9 2 9 2 15 6 15 11 19 11 5" }],
+     ["path", { d: "M15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" }],
+diff --git a/ui/src/i18n/locales/en-chat-composer.ts b/ui/src/i18n/locales/en-chat-composer.ts
+index 0356ef0..9e72cc9 100644
+--- a/ui/src/i18n/locales/en-chat-composer.ts
++++ b/ui/src/i18n/locales/en-chat-composer.ts
+@@ -186,6 +186,8 @@ const catalog = {
+       switchCamera: "Switch camera",
+       turnCameraOff: "Turn camera off",
+       turnCameraOn: "Turn camera on",
++      muteMicrophone: "Mute microphone",
++      unmuteMicrophone: "Unmute microphone",
+       voiceTranscript: "Voice transcript",
+     },
+     queue: {
+@@ -280,6 +282,7 @@ const catalog = {
+       preparing: "Preparing voice session…",
+       connecting: "Connecting voice input…",
+       listening: "Listening…",
++      microphoneMuted: "Microphone muted",
+       selectionFailed: "Couldn’t change the voice. Restart the call.",
+       selectionTimedOut: "Voice change timed out. Restart the call.",
+       selectionConfirmationFailed: "Voice change unconfirmed.",
+diff --git a/ui/src/pages/chat/chat-pane-render.ts b/ui/src/pages/chat/chat-pane-render.ts
+index 59c5740..3bcf5e4 100644
+--- a/ui/src/pages/chat/chat-pane-render.ts
++++ b/ui/src/pages/chat/chat-pane-render.ts
+@@ -522,6 +522,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
+       realtimeTalkVideoCapable: state.realtimeTalk.snapshot.realtimeTalkVideoCapable,
+       realtimeTalkVideoPending: state.realtimeTalk.snapshot.realtimeTalkVideoPending,
+       realtimeTalkCameraError: state.realtimeTalk.snapshot.realtimeTalkCameraError,
++      realtimeTalkMicrophoneMuted: state.realtimeTalk.snapshot.realtimeTalkMicrophoneMuted,
+       connected: state.connected,
+       offline: gatewaySnapshot.offlineStable,
+       gatewayClient: state.client,
+@@ -629,6 +630,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
+         state.realtimeTalk.snapshot.realtimeTalkUseSystemDefault ?? undefined,
+       onToggleRealtimeTalk: () => (providerPaused ? undefined : void state.toggleRealtimeTalk()),
+       onToggleRealtimeCamera: () => void state.toggleRealtimeTalkCamera(),
++      onToggleRealtimeMicrophone: () => state.toggleRealtimeTalkMicrophone?.(),
+       onSwitchRealtimeCamera: () => void state.switchRealtimeTalkCamera(),
+       onDismissError: () => dismissChatError(state),
+       onDismissRealtimeTalkError: () => dismissRealtimeTalkError(state),
+diff --git a/ui/src/pages/chat/components/chat-composer-controls.tsx b/ui/src/pages/chat/components/chat-composer-controls.tsx
+index 954df1e..691695f 100644
+--- a/ui/src/pages/chat/components/chat-composer-controls.tsx
++++ b/ui/src/pages/chat/components/chat-composer-controls.tsx
+@@ -288,6 +288,12 @@ export function renderChatPrimaryActionsSolid(props: ChatRunControlsProps) {
+   const voiceErrored = () => props.voiceStatus === "error";
+   const cameraLabel = () =>
+     t(props.voiceVideoEnabled ? "chat.composer.turnCameraOff" : "chat.composer.turnCameraOn");
++  const microphoneLabel = () =>
++    t(
++      props.voiceMicrophoneMuted
++        ? "chat.composer.unmuteMicrophone"
++        : "chat.composer.muteMicrophone",
++    );
+   const sendDisabledReason = () =>
+     props.canSend && canSubmitBeforeChatHistory(props.draft) ? null : props.submitDisabledReason;
+   const sendBusy = () => props.sending || Boolean(sendDisabledReason() && props.submitPending);
+@@ -431,9 +437,24 @@ export function renderChatPrimaryActionsSolid(props: ChatRunControlsProps) {
+           aria-live="polite"
+           aria-atomic="true"
+         >
+-          {voiceStatusLabel(props.voiceStatus, props.voiceDetail)}
++          {voiceStatusLabel(props.voiceStatus, props.voiceDetail, props.voiceMicrophoneMuted)}
+         </span>
+       </Show>
++      <Show when={props.voiceActive && props.onToggleMicrophone}>
++        <openclaw-tooltip prop:content={microphoneLabel()}>
++          <button
++            class="chat-send-btn chat-send-btn--voice"
++            type="button"
++            onClick={() => props.onToggleMicrophone?.()}
++            disabled={props.voiceStatus === "connecting" || voiceErrored()}
++            aria-label={microphoneLabel()}
++            aria-pressed={props.voiceMicrophoneMuted ? "true" : "false"}
++          >
++            <Icon name={props.voiceMicrophoneMuted ? "micOff" : "mic"} />
++            <span class="agent-chat__control-label">{microphoneLabel()}</span>
++          </button>
++        </openclaw-tooltip>
++      </Show>
+       <Show when={props.voiceActive && props.voiceVideoCapable && props.onToggleCamera}>
+         <openclaw-tooltip prop:content={cameraLabel()}>
+           <button
+diff --git a/ui/src/pages/chat/components/chat-composer-frame.ts b/ui/src/pages/chat/components/chat-composer-frame.ts
+index 578d24b..5c6f577 100644
+--- a/ui/src/pages/chat/components/chat-composer-frame.ts
++++ b/ui/src/pages/chat/components/chat-composer-frame.ts
+@@ -581,10 +581,12 @@ export function createChatComposerContext(
+     voiceVideoCapable: props.realtimeTalkVideoCapable,
+     voiceVideoEnabled: Boolean(props.realtimeTalkVideoStream),
+     voiceVideoPending: props.realtimeTalkVideoPending,
++    voiceMicrophoneMuted: Boolean(props.realtimeTalkMicrophoneMuted),
+     onAbort: props.onAbort,
+     onSend: (event?: Event) => submitDraft(state.composerTextarea?.value ?? props.draft, event),
+     onToggleVoice: props.onToggleRealtimeTalk ? toggleRealtimeTalk : undefined,
+     onToggleCamera: props.onToggleRealtimeCamera,
++    onToggleMicrophone: props.onToggleRealtimeMicrophone,
+     microphonePicker,
+     readDictation: dictation ? () => dictation : undefined,
+     talkReady: devicePicker.realtimeStatus === "ready",
+diff --git a/ui/src/pages/chat/components/chat-composer-types.ts b/ui/src/pages/chat/components/chat-composer-types.ts
+index b0e702e..ec8f3d5 100644
+--- a/ui/src/pages/chat/components/chat-composer-types.ts
++++ b/ui/src/pages/chat/components/chat-composer-types.ts
+@@ -238,6 +238,7 @@ export type ChatComposerProps = ChatAttachmentControlsProps & {
+   ) => void | Promise<boolean | void>;
+   onToggleRealtimeTalk?: () => void;
+   onToggleRealtimeCamera?: () => void;
++  onToggleRealtimeMicrophone?: () => void;
+   onSwitchRealtimeCamera?: () => void;
+   onDismissRealtimeTalkError?: () => void;
+   onDismissRealtimeTalkInputNotice?: () => void;
+diff --git a/ui/src/pages/chat/components/chat-voice-activity.tsx b/ui/src/pages/chat/components/chat-voice-activity.tsx
+index d2d65bd..c17de7c 100644
+--- a/ui/src/pages/chat/components/chat-voice-activity.tsx
++++ b/ui/src/pages/chat/components/chat-voice-activity.tsx
+@@ -15,6 +15,7 @@ registerEnglishCatalog(registerChatComposerEnglish);
+ export function voiceStatusLabel(
+   status: RealtimeTalkStatus | undefined,
+   detail: string | null | undefined,
++  microphoneMuted = false,
+ ) {
+   return (
+     detail?.trim() ||
+@@ -23,7 +24,9 @@ export function voiceStatusLabel(
+         ? "chat.voice.asking"
+         : status === "connecting"
+           ? "chat.voice.connecting"
+-          : "chat.voice.listening",
++          : microphoneMuted
++            ? "chat.voice.microphoneMuted"
++            : "chat.voice.listening",
+     )
+   );
+ }
