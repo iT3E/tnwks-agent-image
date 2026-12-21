@@ -1,0 +1,3 @@
+kind: Changed
+body: The lab builds by itself. lab.yaml runs on a push to main that changes lab/patches/, builds each POC whose series changed (every POC when the lab workflows change) through the reusable lab-build.yaml, one build per POC at a time, and keeps Run workflow for builds by hand.
+time: 2026-12-21T05:40:00.000000Z

@@ -21,18 +21,31 @@ fetches the upstream tag, applies the series and builds the images
 ## The base
 
 Every series applies to the upstream tag of the release that prod's product
-image is built from, now `v2026.12.14`. The default of the input
-`upstream_ref` of `lab.yaml` names it. When prod moves to another
-release, rebase each series on the new tag and move that default in the
-same pull request. The pin of the Dockerfile (`PRODUCT_IMAGE`) can be
+image is built from, now `v2026.12.14`. Two places in `lab.yaml` name
+it: `UPSTREAM_REF` of the `plan` job, for push builds, and the default of
+the input `upstream_ref`, for builds by hand. When prod moves to another
+release, rebase each series on the new tag and move both in the same pull
+request. The pin of the Dockerfile (`PRODUCT_IMAGE`) can be
 ahead of prod: prod moves only when a tnwks-ops pull request moves its pin.
 
 ## Run a POC
 
-Actions, Lab, Run workflow, from main, with `poc` (the directory name) and
-`upstream_ref`. The lab runs from main only: both images are public, and
-the privacy check before the push reads its terms from the environment
-privacy. So a series reaches main through a reviewed pull request first.
+The lab builds by itself. A push to main that changes
+`lab/patches/<poc>/` (the merge of a pull request) runs `lab.yaml`: its
+`plan` job lists the POCs whose directory changed, and builds each one
+through [`lab-build.yaml`](../.github/workflows/lab-build.yaml), one build
+per POC at a time. A change of `lab.yaml` or `lab-build.yaml` builds every
+POC that has a series; a directory with no `.patch` file builds nothing. A
+push build applies the series to the tag in `UPSTREAM_REF` of the `plan`
+job. So iterating on a POC is: change the series in a pull request, merge
+it, and take the digests from the summary of the run. A failed build runs
+again with Re-run failed jobs.
+
+By hand, Actions, Lab, Run workflow, from main, with `poc` (the directory
+name) and `upstream_ref`, builds one POC at any tag. The lab runs from main
+only: both images are public, and the privacy check before the push reads
+its terms from the environment privacy. So a series reaches main through a
+reviewed pull request first.
 
 - The `openclaw` job applies the series to the tag and builds upstream's
   own Dockerfile. It pushes `ghcr.io/it3e/openclaw-lab:<poc>-<shortsha>`.
