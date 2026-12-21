@@ -22,6 +22,11 @@ indent_size = 4
 [bin/*]
 indent_size = 2
 
+[lab/patches/**]
+# A patch keeps its context lines byte for byte.
+trim_trailing_whitespace = false
+insert_final_newline = false
+
 [*.md]
 # Two trailing spaces are a Markdown line break.
 trim_trailing_whitespace = false

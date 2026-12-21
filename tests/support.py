@@ -35,12 +35,22 @@ FILE_MARKER = "TNWKS-STATE-FILE-MARKER-5e0c72"
 
 
 def from_lines(path):
-    """The `FROM <ref> AS <name>` lines of a Dockerfile, as {name: ref}."""
-    refs = {}
+    """The `FROM <ref> AS <name>` lines of a Dockerfile, as {name: ref}.
+
+    A `${NAME}` in a ref is the default of an earlier `ARG NAME=<value>`
+    (the product stage: `FROM ${PRODUCT_IMAGE} AS product`).
+    """
+    refs, args = {}, {}
     for line in (REPO / path).read_text().splitlines():
+        a = re.match(r"^ARG\s+(\w+)=(\S+)\s*$", line, re.IGNORECASE)
+        if a:
+            args[a.group(1)] = a.group(2)
         m = re.match(r"^FROM\s+(\S+)\s+AS\s+(\S+)\s*$", line, re.IGNORECASE)
         if m:
-            refs[m.group(2)] = m.group(1)
+            ref = re.sub(
+                r"\$\{(\w+)\}", lambda v: args.get(v.group(1), v.group(0)), m.group(1)
+            )
+            refs[m.group(2)] = ref
     return refs
 
 

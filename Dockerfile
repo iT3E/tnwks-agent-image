@@ -8,9 +8,12 @@
 # from the state volume at run time. README.md has the image contract.
 
 # The product, at one release and its digest. Renovate moves the tag and the
-# digest together. A patch release merges when CI is green; a new monthly line
-# waits for the owner.
-FROM ghcr.io/openclaw/openclaw:2026.12.16@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa AS product
+# digest together: it reads this default through the FROM below and rewrites
+# this line. A patch release merges when CI is green; a new monthly line waits
+# for the owner. A release build passes no PRODUCT_IMAGE, so it builds on this
+# pin. Only the lab passes another image (lab/README.md).
+ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.16@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa
+FROM ${PRODUCT_IMAGE} AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
 # the trusted runtime of a sandbox, and its binary reports the release. The

@@ -291,6 +291,17 @@ class ImageAgeTest(unittest.TestCase):
             with self.subTest(text=bad), self.assertRaises(image_age.CheckError):
                 image_age.read_pin(bad)
 
+    def test_read_pin_of_a_build_argument(self):
+        digest = "sha256:" + "0" * 64
+        text = (
+            f"ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.11.3@{digest}\n"
+            "FROM ${PRODUCT_IMAGE} AS product\n"
+        )
+        self.assertEqual(image_age.read_pin(text), "2026.11.3")
+        twice = text + f"FROM ghcr.io/openclaw/openclaw:2026.11.3@{digest}\n"
+        with self.assertRaises(image_age.CheckError):
+            image_age.read_pin(twice)
+
     def test_read_pin_of_this_repo(self):
         pin = image_age.read_pin((REPO / "Dockerfile").read_text())
         self.assertIsNotNone(image_age.parse_version(pin))

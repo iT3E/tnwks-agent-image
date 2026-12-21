@@ -51,6 +51,9 @@ it as the agent pod of each trust domain, pinned by `:<version>@sha256`.
   `:sha-<short>`; `main` builds without pushing. tnwks-ops pins
   `:<version>@sha256`, so a release reaches the cluster only when a
   tnwks-ops PR moves that pin.
+- The lab ([`lab/README.md`](lab/README.md)): `lab.yaml`, run by hand from
+  main, pushes only `<poc>-<shortsha>` tags of `openclaw-lab` and
+  `tnwks-agent-image-lab`, never this image and never a release tag.
 - Checks: `build.yaml` (compileall, the Docker build and its tests), `privacy`, `betterleaks`, `changelog`,
   `actionlint` (workflow changes only), and the labeler. Locally: `task test`.
   `image-age.yaml` runs `bin/image-age` each day: it fails when a newer

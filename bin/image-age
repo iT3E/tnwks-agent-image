@@ -8,8 +8,8 @@ that waits or fails, or a Renovate that does not run.
 
 Usage: bin/image-age [--dockerfile PATH] [--max-days N]
 
-It reads the pin from the first FROM line of the Dockerfile. It reads the
-releases from the same place as Renovate: the tags of the image in its
+It reads the pin from the Dockerfile: the default of the PRODUCT_IMAGE
+argument, or a FROM line of the image. It reads the releases from the same place as Renovate: the tags of the image in its
 registry (the docker datasource), and it counts a tag as Renovate does (the
 docker versioning: no suffix, no pre-release, the same number of parts as
 the pin). The registry gives no publish date for a tag, so the date of a
@@ -70,14 +70,18 @@ class CheckError(Exception):
 
 
 def read_pin(dockerfile_text, image=IMAGE):
-    """The tag of the one FROM line of the image, without the digest."""
+    """The tag of the one pin of the image, without the digest.
+
+    The pin is the default of a build argument (`ARG PRODUCT_IMAGE=<ref>`,
+    the base of the product stage) or a FROM line of the image.
+    """
     pattern = re.compile(
-        rf"^FROM\s+{re.escape(image)}:([^\s@]+)(?:@sha256:[0-9a-f]{{64}})?(?:\s|$)",
+        rf"^(?:FROM\s+|ARG\s+\w+=){re.escape(image)}:([^\s@]+)(?:@sha256:[0-9a-f]{{64}})?(?:\s|$)",
         re.MULTILINE | re.IGNORECASE,
     )
     found = pattern.findall(dockerfile_text)
     if len(found) != 1:
-        raise CheckError(f"expected one FROM line of {image}, found {len(found)}")
+        raise CheckError(f"expected one pin of {image}, found {len(found)}")
     return found[0]
 
 
