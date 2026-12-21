@@ -9,6 +9,7 @@ name: "Lab build"
 # deploys from main. The tags are <poc>-<shortsha>, the short SHA of the
 # patched OpenClaw commit. Never latest and never a version tag, which name
 # releases, and never the release image ghcr.io/it3e/tnwks-agent-image.
+# The OpenClaw build is openclaw-build.yaml, shared with build.yaml.
 # lab.yaml holds the concurrency per POC.
 on:
   workflow_call:
@@ -25,19 +26,12 @@ on:
 permissions: {}
 
 jobs:
-  openclaw:
-    name: openclaw
+  check:
+    name: check
     runs-on: ubuntu-latest
-    timeout-minutes: 120
-    # PRIVACY_TERMS for the gate before the push.
-    environment: privacy
+    timeout-minutes: 5
     permissions:
       contents: read
-      packages: write
-    outputs:
-      ref: ${{ steps.patch.outputs.ref }}
-      tag: ${{ steps.patch.outputs.tag }}
-      digest: ${{ steps.push.outputs.digest }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -67,104 +61,27 @@ jobs:
             exit 1
           fi
 
-      # The images are public, and the series goes into them. The same
-      # check as the release build, on the tree of this run.
-      - name: Privacy gate
-        env:
-          PRIVACY_TERMS: ${{ secrets.PRIVACY_TERMS }}
-        run: bash bin/privacy-check
 
-      # A shallow fetch of the one tag: the full repository is large. A fixed
-      # committer, and the author date as the commit date, so the same tag
-      # and series always give the same commit and so the same image tag.
-      - name: Fetch OpenClaw and apply the series
-        id: patch
-        env:
-          POC: ${{ inputs.poc }}
-          UPSTREAM_REF: ${{ inputs.upstream_ref }}
-        run: |
-          set -euo pipefail
-          src="$RUNNER_TEMP/openclaw"
-          git init -q "$src"
-          git -C "$src" fetch -q --depth 1 --no-tags https://github.com/openclaw/openclaw.git "$UPSTREAM_REF"
-          git -C "$src" checkout -q --detach FETCH_HEAD
-          base="$(git -C "$src" rev-parse HEAD)"
-          git -C "$src" \
-            -c user.name="github-actions[bot]" \
-            -c user.email="41898299+github-actions[bot]@users.noreply.github.com" \
-            am --committer-date-is-author-date "$GITHUB_WORKSPACE/lab/patches/$POC/"*.patch
-          head="$(git -C "$src" rev-parse HEAD)"
-          tag="$POC-$(printf '%s' "$head" | cut -c1-7)"
-          git -C "$src" log --format='%h %s' "$base..$head"
-          {
-            echo "src=$src"
-            echo "base=$base"
-            echo "head=$head"
-            echo "tag=$tag"
-            echo "ref=ghcr.io/it3e/openclaw-lab:$tag"
-            echo "created=$(git -C "$src" log -1 --format=%cI)"
-          } >> "$GITHUB_OUTPUT"
-
-      # The build of upstream's Dockerfile needs more disk than the runner
-      # has free.
-      - name: Free disk space
-        run: |
-          set -euo pipefail
-          df -h /
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-
-      - name: Set up Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Upstream's own Dockerfile and default target. The source label links
-      # the package to this repository, so GITHUB_TOKEN can push it.
-      - name: Build and push OpenClaw
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: ${{ steps.patch.outputs.src }}
-          platforms: linux/amd64
-          push: true
-          provenance: false
-          tags: ${{ steps.patch.outputs.ref }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/${{ github.repository }}
-            org.opencontainers.image.title=openclaw-lab
-            org.opencontainers.image.version=${{ steps.patch.outputs.tag }}
-            org.opencontainers.image.revision=${{ steps.patch.outputs.head }}
-          # OPENCLAW_EXTENSIONS: the opt-in plugins of the upstream release image
-          # (docker-release-prepare.yml at the tag); the image test of the image
-          # job needs diagnostics-otel. Keep it equal to the tag when it moves.
-          build-args: |
-            GIT_COMMIT=${{ steps.patch.outputs.head }}
-            OPENCLAW_EXTENSIONS=diagnostics-otel,codex
-            OPENCLAW_BUILD_TIMESTAMP=${{ steps.patch.outputs.created }}
-
-      - name: Summary
-        env:
-          REF: ${{ steps.patch.outputs.ref }}
-          DIGEST: ${{ steps.push.outputs.digest }}
-          BASE: ${{ steps.patch.outputs.base }}
-          HEAD_SHA: ${{ steps.patch.outputs.head }}
-          UPSTREAM_REF: ${{ inputs.upstream_ref }}
-        run: |
-          {
-            echo "### OpenClaw lab image"
-            echo '```'
-            echo "$REF@$DIGEST"
-            echo "base: openclaw/openclaw $UPSTREAM_REF ($BASE)"
-            echo "patched: $HEAD_SHA"
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
+  # OpenClaw with the series, pushed as ghcr.io/it3e/openclaw-lab:<poc>-<the
+  # short SHA of the patched commit>: openclaw-build.yaml, the build of the
+  # release image's series too.
+  openclaw:
+    name: openclaw
+    needs: ["check"]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/openclaw-build.yaml
+    # A called workflow gets no secret by default (lab.yaml): PRIVACY_TERMS
+    # for the privacy gate before the push.
+    secrets: inherit
+    with:
+      series: lab/patches/${{ inputs.poc }}
+      upstream-ref: ${{ inputs.upstream_ref }}
+      image: ghcr.io/it3e/openclaw-lab
+      tag-prefix: ${{ inputs.poc }}
+      tag-hash: head
+      push: true
   image:
     name: image
     needs: ["openclaw"]
