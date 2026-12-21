@@ -12,7 +12,7 @@
 # this line. A patch release merges when CI is green; a new monthly line waits
 # for the owner. A release build passes no PRODUCT_IMAGE, so it builds on this
 # pin. Only the lab passes another image (lab/README.md).
-ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.16@sha256:66683153cbaeca24ef0ffcacffd189b4a106747830ef6ee3bf5a7d7a53588dfa
+ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.17@sha256:8501b748d5711823652a2cd10daec7db758043f1f1ba095cbbcb103fc5953790
 FROM ${PRODUCT_IMAGE} AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
