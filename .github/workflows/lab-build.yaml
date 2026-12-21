@@ -140,8 +140,12 @@ jobs:
             org.opencontainers.image.title=openclaw-lab
             org.opencontainers.image.version=${{ steps.patch.outputs.tag }}
             org.opencontainers.image.revision=${{ steps.patch.outputs.head }}
+          # OPENCLAW_EXTENSIONS: the opt-in plugins of the upstream release image
+          # (docker-release-prepare.yml at the tag); the image test of the image
+          # job needs diagnostics-otel. Keep it equal to the tag when it moves.
           build-args: |
             GIT_COMMIT=${{ steps.patch.outputs.head }}
+            OPENCLAW_EXTENSIONS=diagnostics-otel,codex
             OPENCLAW_BUILD_TIMESTAMP=${{ steps.patch.outputs.created }}
 
       - name: Summary
