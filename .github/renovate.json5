@@ -18,5 +18,17 @@
       matchPackageNames: ["ghcr.io/openclaw/openclaw"],
       schedule: ["at any time"],
     },
+    {
+      // HOLD at 2026.12.14. From 2026.12.15 on, new and compacted sessions
+      // fail with HTTP 400 (openclaw/openclaw#228360). Lift it when that
+      // issue is fixed in a stable release: remove this rule, and the notes
+      // on the hold in the Dockerfile, README.md and
+      // patches/openclaw/README.md. It comes after the rule above, so it
+      // wins over it.
+      description: "OpenClaw base image: on hold, openclaw/openclaw#228360",
+      matchDatasources: ["docker"],
+      matchPackageNames: ["ghcr.io/openclaw/openclaw"],
+      enabled: false,
+    },
   ],
 }

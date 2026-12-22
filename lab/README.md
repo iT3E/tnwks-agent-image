@@ -103,8 +103,8 @@ A POC that should reach prod before upstream takes it moves to the series
 of the release image, [`patches/openclaw/`](../patches/openclaw) (its
 README): rebased on the tag of the Dockerfile pin, with a row in that
 README on why it is there. The release build applies it the same way
-(`openclaw-build.yaml`). `pwa-talk-mute` ships there; its copy here stays
-on the lab's base.
+(`openclaw-build.yaml`). `pwa-talk-mute` ships there, now with the
+same files as here: the pin and the lab's base are both v2026.12.14.
 
 ## Promote a POC upstream
 

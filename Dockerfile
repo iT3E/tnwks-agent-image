@@ -14,7 +14,11 @@
 # passes PRODUCT_IMAGE: OpenClaw of this release's tag with the series
 # applied (openclaw-build.yaml, patches/openclaw/README.md). With none, it
 # builds on this pin. The lab passes its own image (lab/README.md).
-ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.17@sha256:8501b748d5711823652a2cd10daec7db758043f1f1ba095cbbcb103fc5953790
+#
+# On hold at 2026.12.14: from 2026.12.15 on, new and compacted sessions fail
+# with HTTP 400 (openclaw/openclaw#228360). Renovate leaves this pin alone
+# until that is fixed in a stable release (.github/renovate.json5).
+ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.14@sha256:65fa6a27c80047b3b6ed8b478cc5a90c6cee9d6cd39e692e4529ec7e82f22277
 FROM ${PRODUCT_IMAGE} AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
