@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.35.1 - 2026-12-22
+
+### Fixed
+
+* The image goes back to OpenClaw 2026.12.14, because new and compacted sessions fail with HTTP 400 from 2026.12.15 on (openclaw/openclaw#228360). Renovate holds the pin until a stable release has the fix. The patch series of patches/openclaw/ (the mute button of web Talk calls) is the version made for 2026.12.14.
+
 ## v0.35.0 - 2026-12-21
 
 ### Added

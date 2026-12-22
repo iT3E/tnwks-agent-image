@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The image goes back to OpenClaw 2026.12.14, because new and compacted sessions fail with HTTP 400 from 2026.12.15 on (openclaw/openclaw#228360). Renovate holds the pin until a stable release has the fix. The patch series of patches/openclaw/ (the mute button of web Talk calls) is the version made for 2026.12.14.'
-time: 2026-12-22T02:00:00.000000000+00:00
