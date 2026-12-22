@@ -1,0 +1,66 @@
+{
+  "id": "seal",
+  "name": "Seal",
+  "description": "A tool that encrypts a value into the SOPS files of a target, and never shows it.",
+  "categories": [
+    "other"
+  ],
+  "activation": {
+    "onStartup": true
+  },
+  "contracts": {
+    "tools": [
+      "seal"
+    ]
+  },
+  "toolMetadata": {
+    "seal": {
+      "optional": true
+    }
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "targetsFile",
+      "guard"
+    ],
+    "properties": {
+      "targetsFile": {
+        "type": "string",
+        "pattern": "^/"
+      },
+      "guard": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "url",
+          "tokenFile"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "pattern": "^https?://"
+          },
+          "tokenFile": {
+            "type": "string",
+            "pattern": "^/"
+          }
+        }
+      },
+      "kms": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "credentialsFile"
+        ],
+        "properties": {
+          "credentialsFile": {
+            "type": "string",
+            "pattern": "^/"
+          }
+        }
+      }
+    }
+  }
+}
