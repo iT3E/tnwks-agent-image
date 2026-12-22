@@ -8,9 +8,9 @@ import { SealError } from "./lib.js";
 
 export function kmsSession(config) {
   return {
-    // The environment that sops needs for these KMS keys.
-    async env(arns) {
-      if (arns.length === 0) return {};
+    // The environment that sops needs to encrypt to these KMS keys.
+    async env(keys) {
+      if (keys.length === 0) return {};
       if (!config?.kms) throw new SealError("kms-session-missing");
       return { AWS_SHARED_CREDENTIALS_FILE: config.kms.credentialsFile, AWS_EC2_METADATA_DISABLED: "true" };
     },

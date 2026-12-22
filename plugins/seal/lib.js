@@ -65,7 +65,9 @@ const PATH_RE = /^kubernetes(?:\/[A-Za-z0-9_][A-Za-z0-9._-]*)+\.sops\.yaml$/;
 const DNS_RE = /^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/;
 const DATA_KEY_RE = /^[A-Za-z0-9._-]+$/;
 const AGE_RE = /^age1[02-9ac-hj-np-z]{58}$/;
-const KMS_RE = /^arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key\/[A-Za-z0-9-]+$/;
+// <key ARN>+<role ARN>, as .sops.yaml writes it. The role is the one that a
+// decrypt assumes.
+const KMS_RE = /^(arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key\/[A-Za-z0-9-]+)\+(arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9=,.@_\/-]+)$/;
 const PRINTABLE_RE = /^[\x21-\x7e]+$/;
 
 // ---- the arguments (C5) ----
@@ -159,7 +161,12 @@ function parseTarget(target) {
   const { age, kms = [] } = recipients;
   const listOf = (list, re) => Array.isArray(list) && list.every((r) => matches(r, re, 256)) && unique(list);
   if (!listOf(age, AGE_RE) || age.length < 1 || !listOf(kms, KMS_RE)) fail("bad-target-list");
-  parsed.recipients = { age: [...age], kms: [...kms] };
+  const keys = kms.map((entry) => {
+    const [, arn, role] = KMS_RE.exec(entry);
+    return { arn, role };
+  });
+  if (!unique(keys.map((k) => k.arn))) fail("bad-target-list");
+  parsed.recipients = { age: [...age], kms: keys };
   return parsed;
 }
 

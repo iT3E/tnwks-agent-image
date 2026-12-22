@@ -17,7 +17,9 @@ export function sopsArgs(path, recipients) {
     "--output-type", "yaml",
     "--encrypted-regex", ENCRYPTED_REGEX,
     "--age", recipients.age.join(","),
-    ...(recipients.kms.length ? ["--kms", recipients.kms.join(",")] : []),
+    // The key alone. With a role here, sops assumes that role to encrypt. It is
+    // the role of a decrypt, and the seal session must not have it.
+    ...(recipients.kms.length ? ["--kms", recipients.kms.map((k) => k.arn).join(",")] : []),
   ];
 }
 
@@ -59,6 +61,21 @@ export function runSops({ path, manifest, recipients, env = {}, signal, sopsPath
   });
 }
 
+// Name the role of a decrypt on each KMS entry, as a file has it that sops made
+// from .sops.yaml. This changes the metadata only: the MAC of sops covers the
+// values of the file and the time of the change, and a test proves that. An
+// entry that is not there exactly once, or that has a role, stays as it is, and
+// checkSealed drops the file.
+export function setKmsRoles(bytes, kms) {
+  if (kms.length === 0) return bytes;
+  const lines = bytes.toString("utf8").split("\n");
+  for (const { arn, role } of kms) {
+    const at = lines.flatMap((line, i) => (/^ *(?:- )?arn: /.test(line) && line.endsWith("arn: " + arn) ? [i] : []));
+    if (at.length === 1) lines.splice(at[0] + 1, 0, " ".repeat(lines[at[0]].indexOf("arn: ")) + "role: " + role);
+  }
+  return Buffer.from(lines.join("\n"), "utf8");
+}
+
 const sameSet = (a, b) => a.length === b.length && new Set([...a, ...b]).size === a.length;
 const keysAre = (obj, keys) => obj !== null && typeof obj === "object" && sameSet(Object.keys(obj), keys);
 const OTHER_KEYS = ["gcp_kms", "azure_kv", "hc_vault", "hckms", "pgp", "key_groups"];
@@ -87,5 +104,6 @@ export function checkSealed(bytes, { copy, recipients, value }) {
   if (OTHER_KEYS.some((k) => sops[k] !== undefined && sops[k] !== null && sops[k].length !== 0)) bad();
   const listOf = (list, field) => (Array.isArray(list) ? list.map((r) => r?.[field]) : []);
   if (!sameSet(listOf(sops.age, "recipient"), recipients.age)) bad();
-  if (!sameSet(listOf(sops.kms, "arn"), recipients.kms)) bad();
+  const pairOf = (k) => JSON.stringify([k?.arn, k?.role]);
+  if (!sameSet((Array.isArray(sops.kms) ? sops.kms : []).map(pairOf), recipients.kms.map(pairOf))) bad();
 }

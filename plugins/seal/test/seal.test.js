@@ -17,6 +17,9 @@ const RECORD_FIELDS = [
   "action", "agent", "args_sha256", "card_id", "event", "request_id", "result", "session", "target",
 ];
 
+const KMS_KEY = "arn:aws:kms:eu-west-1:" + "0".repeat(12) + ":key/mrk-dummy";
+const KMS_ROLE = "arn:aws:iam::" + "0".repeat(12) + ":role/dummy-decrypt";
+
 // No text that left the plugin holds the value, its base64 or a ciphertext.
 function nothingLeaks(h, ...values) {
   const all = h.seen.join("\n");
@@ -213,18 +216,75 @@ test("a fault of the store, sops, the guard or the delete shows a code only", as
 });
 
 test("a KMS recipient with no session fails before the value is read", async () => {
-  const arn = "arn:aws:kms:eu-west-1:" + "0".repeat(12) + ":key/00000000-0000-4000-8000-000000000000";
   const key = throwawayKey();
   let reads = 0;
   const h = harness({
-    targets: [target(key.recipient, { recipients: { age: [key.recipient], kms: [arn] } })],
+    targets: [target(key.recipient, { recipients: { age: [key.recipient], kms: [KMS_KEY + "+" + KMS_ROLE] } })],
     deps: { resolve: async () => ((reads += 1), marker()) },
   });
   const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
   assert.match(error, /kms-session-missing/);
   assert.equal(reads, 0);
   assert.deepEqual(h.outbox(), []);
-  assert.deepEqual(sopsArgs("p", { age: ["a"], kms: [arn] }).slice(-2), ["--kms", arn]);
+});
+
+// KMS itself is not tested: no role and no key exist for it. sops seals to the
+// age key alone, and the test adds the entry that sops would write for the key.
+const withKmsEntry = (bytes, over = "") =>
+  Buffer.from(bytes.toString("utf8").replace(/^sops:\n/m,
+    "sops:\n    kms:\n        - arn: " + KMS_KEY + over +
+    "\n          created_at: \"2026-01-01T00:00:00Z\"\n          enc: ZHVtbXk=\n          aws_profile: \"\"\n"));
+const ageOnly = (o) => runSops({ ...o, recipients: { age: o.recipients.age, kms: [] } });
+
+test("sops gets the KMS key and never the role of a decrypt", () => {
+  const args = sopsArgs("p", { age: ["a"], kms: [{ arn: KMS_KEY, role: KMS_ROLE }] });
+  assert.deepEqual(args.slice(-2), ["--kms", KMS_KEY]);
+  assert.ok(!args.join(" ").includes("role/"));
+});
+
+test("the plugin names the role on the KMS entry, and the MAC of sops still holds", async () => {
+  const key = throwawayKey();
+  const value = marker();
+  const h = harness({
+    targets: [target(key.recipient, { recipients: { age: [key.recipient], kms: [KMS_KEY + "+" + KMS_ROLE] } })],
+    config: { kms: { credentialsFile: "/nonexistent" } },
+    deps: { resolve: async () => value, sops: async (o) => withKmsEntry(await ageOnly(o)) },
+  });
+  const { result } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+  assert.equal(result.result, "sealed");
+  const full = h.file(result.request_id, result.files[0].path);
+  const source = readFileSync(full, "utf8");
+  assert.ok(source.includes("        - arn: " + KMS_KEY + "\n          role: " + KMS_ROLE + "\n"));
+  assert.equal(hash(source), result.files[0].sha256);
+  // sops checks the MAC on each decrypt. It holds with the entry and its role,
+  // and with another role.
+  assert.equal(valueOf(full, key.identity), value);
+  const other = join(h.root, "other.yaml");
+  writeFileSync(other, source.replace(KMS_ROLE, KMS_ROLE + "-other"));
+  assert.equal(valueOf(other, key.identity), value);
+  // The control: a change of one plain value of the file breaks the MAC.
+  writeFileSync(other, source.replace("namespace: example", "namespace: changed"));
+  assert.throws(() => openDummy(other, key.identity));
+});
+
+test("a KMS entry with no role, another role, another key or no entry is dropped", async () => {
+  const key = throwawayKey();
+  const sealers = [
+    async (o) => ageOnly(o),
+    async (o) => withKmsEntry(await ageOnly(o), "\n          role: " + KMS_ROLE + "-other"),
+    async (o) => withKmsEntry(await ageOnly(o), "0"),
+    async (o) => withKmsEntry(withKmsEntry(await ageOnly(o)), "0"),
+  ];
+  for (const sops of sealers) {
+    const h = harness({
+      targets: [target(key.recipient, { recipients: { age: [key.recipient], kms: [KMS_KEY + "+" + KMS_ROLE] } })],
+      config: { kms: { credentialsFile: "/nonexistent" } },
+      deps: { resolve: async () => marker(), sops },
+    });
+    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+    assert.match(error, /bad-sealed-file/);
+    assert.deepEqual([h.outbox(), h.told, h.removed], [[], [], []]);
+  }
 });
 
 test("create, another domain, card: true and a staged diff wait for a card", async () => {
@@ -316,6 +376,8 @@ test("the target list is closed", () => {
     { ...good, recipients: { age: [] } },
     { ...good, recipients: { age: ["age1short"] } },
     { ...good, recipients: { age: [recipient], kms: ["arn:aws:s3:::x"] } },
+    { ...good, recipients: { age: [recipient], kms: [KMS_KEY] } },
+    { ...good, recipients: { age: [recipient], kms: [KMS_KEY + "+" + KMS_ROLE, KMS_KEY + "+" + KMS_ROLE + "-b"] } },
     { ...good, recipients: { age: [recipient], pgp: ["x"] } },
     { ...good, copies: [] },
     { ...good, copies: [{ ...good.copies[0], path: "kubernetes/../x.sops.yaml" }] },

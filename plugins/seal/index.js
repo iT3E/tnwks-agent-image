@@ -12,7 +12,7 @@ import {
   toSealError,
 } from "./lib.js";
 import { deleteEntry, resolveEntry } from "./sdk.js";
-import { checkSealed, runSops } from "./sops.js";
+import { checkSealed, runSops, setKmsRoles } from "./sops.js";
 
 export { PLUGIN_ID, TOOL_NAME };
 
@@ -102,7 +102,8 @@ export function makePlugin(deps = {}) {
         const files = [];
         for (const copy of target.copies) {
           const manifest = manifestOf(copy, value);
-          const bytes = await sops({ path: copy.path, manifest, recipients: target.recipients, env, signal });
+          const sealed = await sops({ path: copy.path, manifest, recipients: target.recipients, env, signal });
+          const bytes = setKmsRoles(sealed, target.recipients.kms);
           checkSealed(bytes, { copy, recipients: target.recipients, value });
           files.push({ path: copy.path, bytes, digest: sha256(bytes) });
         }

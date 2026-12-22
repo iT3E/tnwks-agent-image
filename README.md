@@ -532,13 +532,15 @@ targets:
         key: value        # the data key
     recipients:
       age: [age1...]
-      kms: []             # the ARN of each KMS key
+      kms: []             # <key ARN>+<role ARN>, as .sops.yaml writes it
     card: false
 ```
 
 `plugins.entries.seal.config` holds `targetsFile`, `guard.url` and
 `guard.tokenFile`, and `kms.credentialsFile` for targets with a KMS key. The
-KMS path has no test yet: the role that it needs does not exist, and
+plugin gives sops the KMS key alone, and then names the role of a decrypt on
+the KMS entry of the sealed file. The session of the seal never assumes that
+role. The KMS call has no test yet: the role that it needs does not exist, and
 [`kms.js`](plugins/seal/kms.js) is the one file that knows its form. The call
 to the write guard is in [`HANDOFF.md`](plugins/seal/HANDOFF.md).
 
