@@ -3,6 +3,9 @@ first, on a workstation and in CI.
 
 - The user, the entrypoint and the command of the image contract.
 - The OpenShell CLI is the release of the anchor stage of the Dockerfile.
+- sops is the release and the checksum of the Dockerfile. The product loads
+  the seal plugin, which seals a dummy entry of a real store, and no output
+  holds the value.
 - Each plugin of plugins.txt is installed at the release of the product.
 - Each plugin of clawhub-plugins.txt is installed at its version, and the
   image keeps its ClawHub artifact with the sha256 of the list.
@@ -203,6 +206,68 @@ class ImageContract(unittest.TestCase):
             ],
         )
         self.assertEqual(out[4:], ["0", "read-only"])
+
+    def test_seal_plugin_is_read_only_and_has_no_tests(self):
+        out = in_image(
+            "-c",
+            "cd /opt/openclaw/local-plugins/seal && "
+            "find . -mindepth 1 -maxdepth 2 ! -path './node_modules/.*' | sort; "
+            "find /opt/openclaw/local-plugins ! -user root -o -perm /022 | wc -l; "
+            "test -w index.js && echo writable || echo read-only",
+        ).stdout.split()
+        self.assertEqual(
+            out,
+            [
+                "./handoff.js",
+                "./index.js",
+                "./kms.js",
+                "./lib.js",
+                "./node_modules",
+                "./node_modules/yaml",
+                "./openclaw.plugin.json",
+                "./package.json",
+                "./sdk.js",
+                "./sops.js",
+                "0",
+                "read-only",
+            ],
+        )
+
+    def test_sops_is_the_pinned_release(self):
+        dockerfile = (REPO / "Dockerfile").read_text()
+        version = re.search(r"^ARG SOPS_VERSION=(\S+)$", dockerfile, re.M).group(1)
+        sums = re.findall(r"^ARG SOPS_SHA256_\w+=([0-9a-f]{64})$", dockerfile, re.M)
+        out = in_image(
+            "-c",
+            "sops --disable-version-check --version; "
+            "sha256sum /usr/local/bin/sops; "
+            "test -w /usr/local/bin/sops && echo writable || echo read-only",
+        ).stdout.split()
+        self.assertEqual(out[:2], ["sops", version])
+        self.assertIn(out[2], sums)
+        self.assertEqual(out[-1], "read-only")
+
+    def test_seal_plugin_seals_a_dummy_entry_of_a_real_store(self):
+        out = docker(
+            "run",
+            "--rm",
+            "--network",
+            "none",
+            "--read-only",
+            "--tmpfs",
+            "/tmp:uid=1000,gid=1000,mode=0700",
+            "--volume",
+            f"{REPO}/tests/seal-check/check.mjs:/check/check.mjs:ro",
+            "--volume",
+            f"{REPO}/plugins/seal/test/age.js:/check/age.js:ro",
+            "--entrypoint",
+            "node",
+            IMAGE_REF,
+            "/check/check.mjs",
+            check=False,
+        )
+        self.assertEqual(out.returncode, 0, out.stdout[-3000:] + out.stderr[-3000:])
+        self.assertIn("seal check: ok", out.stdout)
 
     def test_plugins_at_the_product_release(self):
         script = (

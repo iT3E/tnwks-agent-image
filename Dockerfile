@@ -169,6 +169,60 @@ RUN set -eu; \
     chown -R root:root /opt/openclaw/local-plugins; \
     chmod -R a+rX,go-w /opt/openclaw/local-plugins
 
+# ---- sops ----
+# The static binary of one sops release, for the seal plugin below. The two
+# checksums come from the checksums file of that release. A new version changes
+# all three lines: with an old checksum the build stops.
+FROM product AS sops
+ARG SOPS_VERSION=3.13.3
+ARG SOPS_SHA256_AMD64=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+ARG SOPS_SHA256_ARM64=53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77
+USER root
+RUN set -eu; \
+    case "$(uname -m)" in \
+      x86_64) arch=amd64; sum="${SOPS_SHA256_AMD64}" ;; \
+      aarch64) arch=arm64; sum="${SOPS_SHA256_ARM64}" ;; \
+      *) echo "unsupported architecture: $(uname -m)" >&2; exit 1 ;; \
+    esac; \
+    mkdir -p /out; \
+    curl -fsSL --retry 3 -o /out/sops \
+      "https://github.com/getsops/sops/releases/download/v${SOPS_VERSION}/sops-v${SOPS_VERSION}.linux.${arch}"; \
+    printf '%s  /out/sops\n' "${sum}" | sha256sum -c -; \
+    chmod 0755 /out/sops; \
+    /out/sops --disable-version-check --version; \
+    du -k /out/sops
+
+# ---- the seal plugin ----
+# Our third own plugin (plugins/seal; effort 0012 of tnwks-coe): one tool that
+# encrypts a value into the SOPS files of a target and never shows it. The
+# same build rules as the two plugins above. Its tests use the sops binary of
+# this image and age keys that they make themselves. Its one dependency, a
+# YAML parser, comes from the npm registry at the version and the integrity of
+# its lock file. The link to /app gives the tests the SDK of the product; in a
+# gateway the product gives it, so the image does not get the link.
+FROM product AS seal
+USER root
+COPY --from=sops /out/sops /usr/local/bin/sops
+COPY plugins/seal /tmp/seal
+RUN set -eu; \
+    cd /tmp/seal; \
+    npm ci --omit=dev --ignore-scripts --no-bin-links --no-audit --no-fund --cache /tmp/npm-cache; \
+    rm -rf /tmp/npm-cache; \
+    ls test/*.test.js >/dev/null; \
+    mkdir -p /opt/openclaw/local-plugins/seal; \
+    cp -R handoff.js index.js kms.js lib.js sdk.js sops.js openclaw.plugin.json package.json node_modules \
+      /opt/openclaw/local-plugins/seal/; \
+    ln -s /app node_modules/openclaw; \
+    node --test --test-force-exit --test-reporter=tap test/*.test.js > /tmp/unit-tests.tap 2>&1 \
+      || { cat /tmp/unit-tests.tap; exit 1; }; \
+    cat /tmp/unit-tests.tap; \
+    grep -Eq '^# pass [1-9]' /tmp/unit-tests.tap; \
+    grep -Eq '^# fail 0$' /tmp/unit-tests.tap; \
+    rm /tmp/unit-tests.tap; \
+    chown -R root:root /opt/openclaw/local-plugins; \
+    chmod -R a+rX,go-w /opt/openclaw/local-plugins; \
+    du -sk /opt/openclaw/local-plugins/seal
+
 # ---- the image ----
 FROM product
 USER root
@@ -178,6 +232,8 @@ COPY --from=openshell-cli /out/openshell.release /opt/openclaw/openshell.release
 COPY --from=plugins /opt/openclaw/plugins /opt/openclaw/plugins
 COPY --from=host-approval /opt/openclaw/local-plugins /opt/openclaw/local-plugins
 COPY --from=pause /opt/openclaw/local-plugins/pause /opt/openclaw/local-plugins/pause
+COPY --from=seal /opt/openclaw/local-plugins/seal /opt/openclaw/local-plugins/seal
+COPY --from=sops /out/sops /usr/local/bin/sops
 COPY --from=official-plugins /opt/openclaw/npm-cache /opt/openclaw/npm-cache
 COPY official-plugins.txt /opt/openclaw/official-plugins.txt
 COPY image/install-official-plugins /usr/local/bin/install-official-plugins
