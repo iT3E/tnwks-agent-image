@@ -27,6 +27,7 @@ tnwks-ops builds the agent pod of each trust domain against this contract.
 | Plugin paths | `/opt/openclaw/plugins/node_modules/@openclaw/openshell-sandbox`, `/opt/openclaw/plugins/node_modules/@openclaw/signal` and `/opt/openclaw/plugins/node_modules/@obviyus/better-prompt`. The config names them in `plugins.load.paths`. better-prompt reads a copy of the chat, so its entry needs `hooks.allowConversationAccess: true` ("The ClawHub plugins") |
 | Host approval plugin | `/opt/openclaw/local-plugins/host-approval`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and gives its config in `plugins.entries.host-approval`, whose `enabled` is the control of its load ("The host approval plugin") |
 | Pause plugin | `/opt/openclaw/local-plugins/pause`, owned by root and read only. The agent config in ops names it in `plugins.load.paths` and may give its config in `plugins.entries.pause`, whose `enabled` is the control of its load ("The pause plugin") |
+| Seal plugin | `/opt/openclaw/local-plugins/seal`, owned by root and read only, and `/usr/local/bin/sops`. The agent config in ops names it in `plugins.load.paths` and gives its config in `plugins.entries.seal`, whose `enabled` is the control of its load. The tool is optional, so the tool policy must name `seal` ("The seal plugin") |
 | Official plugins | `brave` (the Brave provider of `web_search`). The official plugins step installs it in the state directory. The config enables it in `plugins.entries` and does not name a path for it ("The official plugins") |
 | Official plugins step | `install-official-plugins`, in an init container before doctor, with the env and the mounts of the gateway. It needs no secret and no network. It prints `official-plugins id=<id> version=<version> result=installed\|failed` for each plugin, or `official-plugins result=failed reason=<reason>`, and exits 1 on a failure. A failure stops the start of the pod |
 | OpenShell client certificate | `ca.crt`, `tls.crt` and `tls.key` in `/home/node/.config/openshell/gateways/<endpoint>/mtls/`. `<endpoint>` is the `gatewayEndpoint` of the plugin config with each `:` and `/` as `_`: for `https://openshell.<ns>.svc.cluster.local:8080` it is `https___openshell.<ns>.svc.cluster.local_8080` |
@@ -217,6 +218,10 @@ step stops the start for an install record of a plugin that
 - **The pause plugin:** our second own plugin, from
   [`plugins/pause`](plugins/pause), in `/opt/openclaw/local-plugins/pause`,
   read only ("The pause plugin").
+- **The seal plugin:** our third own plugin, from
+  [`plugins/seal`](plugins/seal), in `/opt/openclaw/local-plugins/seal`, read
+  only, and the sops binary of one release, checked against its sha256 ("The
+  seal plugin").
 - **An empty archive directory** with mode 0700.
 
 ## The host approval plugin
@@ -488,6 +493,58 @@ The agent config in ops loads it with `plugins.load.paths` (that path), and
 `plugins.entries.pause` (`enabled`, and `maxSeconds` and
 `sleepLimitSeconds` if the defaults do not fit). The config schema is in
 [`openclaw.plugin.json`](plugins/pause/openclaw.plugin.json).
+
+## The seal plugin
+
+One tool, `seal`, encrypts a value into the SOPS files of a target (effort
+0012 of tnwks-coe). The value is an entry of the store of OpenClaw that the
+call names, or a new random value. The agent never sees it: the result lists
+the path and the sha256 of each file, a request ID and the result.
+
+- **The call** has the fields `action`, `target`, `entry` and `change`. Any
+  other field fails. The paths, the Secrets and the recipients come from the
+  target list only, a file of the agent config in ops.
+- **The steps:** check the call, wait for a card if the target or the action
+  needs one, get the value, encrypt it once for each copy with the public keys
+  of the target, check each sealed file, write the files to
+  `seal-outbox/<request id>/` in the workspace, tell the write guard, delete
+  the entry, and write one JSON line to the gateway log. The plugin has no
+  decrypt.
+- **A fault** gives a code and a fixed text, and leaves no file.
+- **The card** holds for one call and its exact arguments, and offers
+  allow-once and deny only.
+- **The value** goes into the Secret as base64 under `data`, so the variable
+  substitution of Flux changes no character of it.
+
+The target list is one YAML file with the key `targets`:
+
+```yaml
+targets:
+  - name: example-target
+    domain: infra
+    kind: made            # or typed, with no length and no alphabet
+    length: 48
+    alphabet: abcdefghijklmnopqrstuvwxyz0123456789
+    copies:
+      - path: kubernetes/apps/example/app/example.sops.yaml
+        secret: example   # the name of the Kubernetes Secret
+        namespace: example
+        key: value        # the data key
+    recipients:
+      age: [age1...]
+      kms: []             # the ARN of each KMS key
+    card: false
+```
+
+`plugins.entries.seal.config` holds `targetsFile`, `guard.url` and
+`guard.tokenFile`, and `kms.credentialsFile` for targets with a KMS key. The
+KMS path has no test yet: the role that it needs does not exist, and
+[`kms.js`](plugins/seal/kms.js) is the one file that knows its form. The call
+to the write guard is in [`HANDOFF.md`](plugins/seal/HANDOFF.md).
+
+The `seal` stage of the Dockerfile runs the unit tests with the node of the
+product, the sops of the image and age keys that the tests make. The image
+test also seals a dummy entry of a real store.
 
 ## The pins and their updates
 

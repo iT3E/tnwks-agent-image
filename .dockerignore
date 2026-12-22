@@ -12,3 +12,6 @@
 !plugins/pause/*.js
 !plugins/pause/*.json
 !plugins/pause/test/*.test.js
+!plugins/seal/*.js
+!plugins/seal/*.json
+!plugins/seal/test/*.js

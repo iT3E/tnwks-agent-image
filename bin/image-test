@@ -18,6 +18,7 @@ export IMAGE_REF="$image"
 export PYTHONDONTWRITEBYTECODE=1
 
 echo "== the image: $image"
+echo "== the image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 
 # The update check of the host approval plugin (tests/host-approval-check),
