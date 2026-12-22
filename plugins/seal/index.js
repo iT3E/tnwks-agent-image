@@ -75,7 +75,14 @@ export function makePlugin(deps = {}) {
             allowedDecisions: ["allow-once", "deny"],
             onResolution(decision) {
               if (decision === "allow-once") {
-                grants.set(callId, { binding: bindingOf(args, target), requestId, until: Date.now() + GRANT_MS });
+                // The product does not give its own ID of the card, so this is the
+                // approval ID of the plugin (contract C8).
+                grants.set(callId, {
+                  binding: bindingOf(args, target),
+                  requestId,
+                  cardId: randomUUID(),
+                  until: Date.now() + GRANT_MS,
+                });
               } else {
                 record({ ctx, args, result: NOT_APPROVED[decision] ?? "denied", requestId });
               }
@@ -91,7 +98,7 @@ export function makePlugin(deps = {}) {
         return grant && grant.until >= Date.now() ? grant : undefined;
       };
 
-      const sealFiles = async ({ args, target, ctx, requestId, signal }) => {
+      const sealFiles = async ({ args, target, ctx, requestId, cardId, signal }) => {
         if (!ctx?.workspaceDir) throw new SealError("no-workspace");
         const env = await session(config).env(target.recipients.kms);
         const value = checkValue(
@@ -109,7 +116,7 @@ export function makePlugin(deps = {}) {
         }
         const dir = await writeOutbox(ctx.workspaceDir, requestId, files);
         try {
-          await tell(config.guard, guardBody({ requestId, action: args.action, target: target.name, files }));
+          await tell(config.guard, guardBody({ requestId, action: args.action, target: target.name, cardId, files }));
         } catch (error) {
           await clearOutbox(dir);
           throw error;
@@ -130,24 +137,28 @@ export function makePlugin(deps = {}) {
         const grant = takeGrant(callId);
         const requestId = grant?.requestId ?? randomUUID();
         let args;
+        // The approval ID, or null for a call that needs no card. A call that
+        // needs one never gets past the check below without it.
+        let cardId = null;
         try {
           const plan = await planOf(params);
           args = plan.args;
           const { target } = plan;
           if (needsCard(args, target)) {
             cardText(args, target);
-            if (grant?.binding !== bindingOf(args, target)) throw new SealError("no-card");
+            if (!grant?.cardId || grant.binding !== bindingOf(args, target)) throw new SealError("no-card");
+            cardId = grant.cardId;
           }
           const { result, files } =
             args.action === "card"
               ? { result: "approved", files: [] }
-              : await sealFiles({ args, target, ctx, requestId, signal });
-          record({ ctx, args, result, requestId });
+              : await sealFiles({ args, target, ctx, requestId, cardId, signal });
+          record({ ctx, args, cardId, result, requestId });
           const details = resultOf(result, requestId, files);
           return { content: [{ type: "text", text: JSON.stringify(details) }], details };
         } catch (cause) {
           const error = toSealError(cause);
-          record({ ctx, args, params, result: "failed:" + error.code, requestId });
+          record({ ctx, args, params, cardId, result: "failed:" + error.code, requestId });
           // No cause on the new error: the product logs the whole chain.
           throw new Error(PLUGIN_ID + ": " + error.code + ": " + error.message + " (request " + requestId + ")");
         }

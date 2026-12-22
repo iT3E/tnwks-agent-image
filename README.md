@@ -516,7 +516,9 @@ the path and the sha256 of each file, a request ID and the result.
   decrypt.
 - **A fault** gives a code and a fixed text, and leaves no file.
 - **The card** holds for one call and its exact arguments, and offers
-  allow-once and deny only.
+  allow-once and deny only. The approval gets an ID, which is in the gateway
+  log line and in the call to the write guard. The card shows the paths and no
+  digest of a sealed file, because the files do not exist yet.
 - **The value** goes into the Secret as base64 under `data`, so the variable
   substitution of Flux changes no character of it.
 

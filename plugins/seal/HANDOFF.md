@@ -52,10 +52,15 @@ Content-Type: application/json
 | version | 1. The guard refuses another number |
 | action | seal, rotate or create |
 | target | A name of the target list |
-| card_id | The ID of the approved card, or null. See "Open" |
+| card_id | The approval ID, a UUID in lowercase, for a call that needed a card. null for a call that needed none |
 | files | One entry for each copy of the target, in the order of the list. The digest is the sha256 of the bytes of the file |
 
 The body holds no value and no ciphertext.
+
+**The approval ID.** OpenClaw gives a plugin the decision of a card, and not the
+ID of the card. So the plugin makes an ID of its own when the owner answers
+allow-once. The same ID is in the seal record of that call. A call that needed a
+card and has no approval fails in the plugin, so it never reaches the guard.
 
 ## The answer
 
@@ -83,7 +88,4 @@ digests:
 
 ## Open
 
-- `card_id` is always null today. OpenClaw 2026.12.14 gives the decision of a
-  card to the plugin, and not the ID of the card. Until this is settled, a
-  part that needs the card ID must treat null as "no card".
 - The name of the URL and of the Secret comes from the write guard side.

@@ -374,6 +374,43 @@ test("a card holds for its own call and its exact arguments, once", async () => 
   assert.deepEqual(h.outbox(), []);
 });
 
+test("a call that needed a card has an approval ID in the record and at the guard", async () => {
+  const key = throwawayKey();
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const copies = (n) => [{ ...target(key.recipient).copies[0], path: "kubernetes/a/" + n + ".sops.yaml" }];
+  const h = harness({
+    targets: [
+      made(key.recipient),
+      made(key.recipient, { name: "other-domain", domain: "example", copies: copies("b") }),
+      made(key.recipient, { name: "always-card", card: true, copies: copies("c") }),
+    ],
+  });
+  const change = { kind: "policy", paths: [".sops.yaml"], digest: "a".repeat(64) };
+  const calls = [
+    { action: "create", target: "dummy-made" },
+    { action: "rotate", target: "other-domain" },
+    { action: "rotate", target: "always-card" },
+    { action: "card", target: "dummy-made", change },
+  ];
+  for (const params of calls) await h.call(params, "allow-once");
+  const ids = h.records().map((r) => r.card_id);
+  assert.equal(new Set(ids).size, 4);
+  for (const r of h.records()) {
+    assert.match(r.card_id, UUID);
+    assert.notEqual(r.card_id, r.request_id);
+  }
+  assert.deepEqual(h.told.map((b) => b.card_id), ids.slice(0, 3));
+  // No card needed: null on both sides.
+  await h.call({ action: "rotate", target: "dummy-made" });
+  assert.equal(h.records().at(-1).card_id, null);
+  assert.equal(h.told.at(-1).card_id, null);
+  // A card needed and not approved: the guard hears nothing.
+  await h.call({ action: "rotate", target: "always-card" }, "deny");
+  await h.run({ action: "rotate", target: "always-card" }, "call-without-card");
+  assert.equal(h.told.length, 4);
+  assert.ok(h.told.every((b) => b.card_id !== null || (b.action === "rotate" && b.target === "dummy-made")));
+});
+
 test("a card that is denied, times out or does not fit gives no file", async () => {
   const key = throwawayKey();
   const h = harness({ targets: [made(key.recipient, { card: true })] });
