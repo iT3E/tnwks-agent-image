@@ -504,6 +504,10 @@ the path and the sha256 of each file, a request ID and the result.
 - **The call** has the fields `action`, `target`, `entry` and `change`. Any
   other field fails. The paths, the Secrets and the recipients come from the
   target list only, a file of the agent config in ops.
+- **The entry** of a target has one name: `SEAL_` and the target name in
+  uppercase, with `_` for each hyphen. `example-target` takes
+  `SEAL_EXAMPLE_TARGET`. The call fails for any other name before it reads the
+  store, because a seal deletes the entry that it used.
 - **The steps:** check the call, wait for a card if the target or the action
   needs one, get the value, encrypt it once for each copy with the public keys
   of the target, check each sealed file, write the files to

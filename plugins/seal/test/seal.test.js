@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import plugin from "../index.js";
-import { parseConfig, parseTargets } from "../lib.js";
+import { entryNameOf, parseConfig, parseTargets } from "../lib.js";
 import { guardBody, tellGuard } from "../handoff.js";
 import { runSops, sopsArgs } from "../sops.js";
 import { marker, openDummy, throwawayKey } from "./age.js";
@@ -59,8 +59,8 @@ test("a seal writes each copy, tells the guard, deletes the entry and returns me
       remove: async (entry) => order.push("delete " + entry),
     },
   });
-  const { result, text } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
-  assert.deepEqual(order, ["resolve DUMMY_ENTRY", "tell dummy-typed", "delete DUMMY_ENTRY"]);
+  const { result, text } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
+  assert.deepEqual(order, ["resolve SEAL_DUMMY_TYPED", "tell dummy-typed", "delete SEAL_DUMMY_TYPED"]);
   assert.deepEqual(Object.keys(result).sort(), ["files", "request_id", "result"]);
   assert.deepEqual(JSON.parse(text), result);
   assert.equal(result.result, "sealed");
@@ -101,7 +101,7 @@ test("a rotation gives every copy the same new value, with no card", async () =>
 test("an unknown field fails, and its content is in no text", async () => {
   const value = marker();
   const h = harness({ targets: [target(throwawayKey().recipient)] });
-  const base = { action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" };
+  const base = { action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" };
   for (const params of [{ ...base, value }, { ...base, [value]: 1 }, { ...base, recipients: [value] }]) {
     assert.match((await h.call(params)).error, /unknown-field/);
   }
@@ -115,23 +115,63 @@ test("an unknown field fails, and its content is in no text", async () => {
 
 test("an unknown target fails, and so does an argument that does not fit", async () => {
   const h = harness({ targets: [target(throwawayKey().recipient), made(throwawayKey().recipient)] });
-  assert.match((await h.call({ action: "seal", target: "no-such", entry: "DUMMY_ENTRY" })).error, /unknown-target/);
+  assert.match((await h.call({ action: "seal", target: "no-such", entry: "SEAL_DUMMY_TYPED" })).error, /unknown-target/);
   const cases = [
     [{}, /bad-arguments/],
     [{ action: "decrypt", target: "dummy-typed" }, /bad-arguments/],
-    [{ action: "seal", target: "Dummy_Typed", entry: "DUMMY_ENTRY" }, /bad-arguments/],
+    [{ action: "seal", target: "Dummy_Typed", entry: "SEAL_DUMMY_TYPED" }, /bad-arguments/],
     [{ action: "seal", target: "dummy-typed", entry: "lower" }, /bad-arguments/],
-    [{ action: "rotate", target: "dummy-made", entry: "DUMMY_ENTRY" }, /bad-arguments/],
+    [{ action: "rotate", target: "dummy-made", entry: "SEAL_DUMMY_TYPED" }, /bad-arguments/],
     [{ action: "card", target: "dummy-made" }, /bad-arguments/],
     [{ action: "seal", target: "dummy-typed" }, /wrong-action/],
-    [{ action: "seal", target: "dummy-made", entry: "DUMMY_ENTRY" }, /wrong-action/],
+    [{ action: "seal", target: "dummy-made", entry: "SEAL_DUMMY_TYPED" }, /wrong-action/],
     [{ action: "rotate", target: "dummy-typed" }, /wrong-action/],
     [{ action: "create", target: "dummy-typed" }, /wrong-action/],
-    [{ action: "create", target: "dummy-made", entry: "DUMMY_ENTRY" }, /wrong-action/],
+    [{ action: "create", target: "dummy-made", entry: "SEAL_DUMMY_TYPED" }, /wrong-action/],
   ];
   for (const [params, expected] of cases) assert.match((await h.call(params)).error, expected);
   assert.deepEqual(h.outbox(), []);
   assert.deepEqual(h.told, []);
+});
+
+test("an entry of another name is neither resolved nor deleted", async () => {
+  const key = throwawayKey();
+  const touched = [];
+  const h = harness({
+    targets: [
+      target(key.recipient),
+      target(key.recipient, { name: "dummy-other", copies: [{ ...target(key.recipient).copies[0], path: "kubernetes/a/o.sops.yaml" }] }),
+    ],
+    deps: {
+      resolve: async (entry) => (touched.push("resolve " + entry), marker()),
+      remove: async (entry) => touched.push("delete " + entry),
+    },
+  });
+  // Another secret, the entry of another target, and near misses.
+  const wrong = ["LITELLM_API_KEY", "SEAL_DUMMY_OTHER", "DUMMY_TYPED", "SEAL_DUMMY_TYPED_", "SEAL_DUMMYTYPED", "SEAL_"];
+  for (const entry of wrong) {
+    for (const action of ["seal", "create"]) {
+      const { error, answer } = await h.call({ action, target: "dummy-typed", entry }, "allow-once");
+      assert.match(error, /wrong-entry/);
+      assert.equal(answer, undefined, "no card opens for a wrong entry");
+    }
+  }
+  assert.deepEqual([touched, h.told, h.outbox()], [[], [], []]);
+  assert.ok(h.records().every((r) => r.result === "failed:wrong-entry"));
+  await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
+  assert.deepEqual(touched, ["resolve SEAL_DUMMY_TYPED", "delete SEAL_DUMMY_TYPED"]);
+});
+
+test("two targets never share an entry", () => {
+  const { recipient } = throwawayKey();
+  assert.equal(entryNameOf("a-b2-c"), "SEAL_A_B2_C");
+  const named = (name, path) => target(recipient, { name, copies: [{ ...target(recipient).copies[0], path }] });
+  const list = (...names) => JSON.stringify({ targets: names.map((n, i) => named(n, "kubernetes/a/" + i + ".sops.yaml")) });
+  assert.equal(parseTargets(list("a-b", "ab", "a-b-c")).length, 3);
+  // Only names that the name rule refuses can map to the entry of another one.
+  for (const pair of [["a-b", "a-b"], ["a-b", "a_b"], ["a-b", "A-b"]]) {
+    assert.throws(() => parseTargets(list(...pair)), { code: "bad-target-list" });
+  }
 });
 
 test("wrong recipients fail: a file for another key never leaves the plugin", async () => {
@@ -146,7 +186,7 @@ test("wrong recipients fail: a file for another key never leaves the plugin", as
       targets: [target(right.recipient)],
       deps: { resolve: async () => value, sops: (o) => runSops({ ...o, recipients: swap(o.recipients) }) },
     });
-    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
     assert.match(error, /bad-sealed-file/);
     assert.deepEqual([h.outbox(), h.told, h.removed], [[], [], []]);
     nothingLeaks(h, value);
@@ -156,9 +196,9 @@ test("wrong recipients fail: a file for another key never leaves the plugin", as
     targets: [target(right.recipient, { recipients: { age: [right.recipient, wrong.recipient] } })],
     deps: { resolve: async () => value, sops: (o) => runSops({ ...o, recipients: { age: [right.recipient], kms: [] } }) },
   });
-  assert.match((await both.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" })).error, /bad-sealed-file/);
+  assert.match((await both.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" })).error, /bad-sealed-file/);
   const good = harness({ targets: [target(right.recipient)], deps: { resolve: async () => value } });
-  const { result } = await good.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+  const { result } = await good.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
   assert.throws(() => openDummy(good.file(result.request_id, result.files[0].path), wrong.identity));
 });
 
@@ -176,7 +216,7 @@ test("a file with plain text, another Secret or another rule is dropped", async 
       targets: [target(key.recipient)],
       deps: { resolve: async () => value, sops: async (o) => Buffer.from(edit((await runSops(o)).toString())) },
     });
-    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
     assert.match(error, /bad-sealed-file/);
     assert.deepEqual(h.outbox(), []);
     nothingLeaks(h, value);
@@ -186,7 +226,7 @@ test("a file with plain text, another Secret or another rule is dropped", async 
 test("a fault of the store, sops, the guard or the delete shows a code only", async () => {
   const key = throwawayKey();
   const value = marker();
-  const call = { action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" };
+  const call = { action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" };
   const boom = async () => {
     throw new Error("fault with " + value, { cause: value });
   };
@@ -222,7 +262,7 @@ test("a KMS recipient with no session fails before the value is read", async () 
     targets: [target(key.recipient, { recipients: { age: [key.recipient], kms: [KMS_KEY + "+" + KMS_ROLE] } })],
     deps: { resolve: async () => ((reads += 1), marker()) },
   });
-  const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+  const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
   assert.match(error, /kms-session-missing/);
   assert.equal(reads, 0);
   assert.deepEqual(h.outbox(), []);
@@ -250,7 +290,7 @@ test("the plugin names the role on the KMS entry, and the MAC of sops still hold
     config: { kms: { credentialsFile: "/nonexistent" } },
     deps: { resolve: async () => value, sops: async (o) => withKmsEntry(await ageOnly(o)) },
   });
-  const { result } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+  const { result } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
   assert.equal(result.result, "sealed");
   const full = h.file(result.request_id, result.files[0].path);
   const source = readFileSync(full, "utf8");
@@ -281,7 +321,7 @@ test("a KMS entry with no role, another role, another key or no entry is dropped
       config: { kms: { credentialsFile: "/nonexistent" } },
       deps: { resolve: async () => marker(), sops },
     });
-    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "DUMMY_ENTRY" });
+    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
     assert.match(error, /bad-sealed-file/);
     assert.deepEqual([h.outbox(), h.told, h.removed], [[], [], []]);
   }
@@ -296,7 +336,7 @@ test("create, another domain, card: true and a staged diff wait for a card", asy
   ];
   const change = { kind: "recipients", paths: [".sops.yaml", "kubernetes/a/b.sops.yaml"], digest: "a".repeat(64) };
   const calls = [
-    { action: "create", target: "dummy-typed", entry: "DUMMY_ENTRY" },
+    { action: "create", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" },
     { action: "rotate", target: "other-domain" },
     { action: "rotate", target: "always-card" },
     { action: "card", target: "dummy-typed", change },

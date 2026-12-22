@@ -58,7 +58,7 @@ const entry = JSON.parse(listed.slice(listed.indexOf("{"))).plugins.find((p) => 
 assert.equal(entry?.status, "loaded", "the product did not load the plugin");
 console.log("seal check: the product loads the plugin");
 
-openclaw("secrets", "store", "set", "SEAL_CHECK_DUMMY", "--value-file", join(root, "value"));
+openclaw("secrets", "store", "set", "SEAL_DUMMY", "--value-file", join(root, "value"));
 
 // Outside a gateway nothing maps the SDK of the product for the plugin.
 registerHooks({
@@ -79,18 +79,19 @@ makePlugin({ remove: async (name) => removed.push(name) }).register({
   on: () => {},
 });
 const tool = factory({ agentId: "infra", sessionId: "check", workspaceDir, config: {} });
-const { details, content } = await tool.execute("call-1", { action: "seal", target: "dummy", entry: "SEAL_CHECK_DUMMY" });
+const { details, content } = await tool.execute("call-1", { action: "seal", target: "dummy", entry: "SEAL_DUMMY" });
 seen.push(JSON.stringify({ details, content }), JSON.stringify(told));
 assert.equal(details.result, "sealed");
-assert.deepEqual(removed, ["SEAL_CHECK_DUMMY"]);
+assert.deepEqual(removed, ["SEAL_DUMMY"]);
 assert.equal(told.length, 1);
 assert.equal(told[0].authorization, "Bearer dummy-guard-bearer");
 const file = join(workspaceDir, "seal-outbox", details.request_id, details.files[0].path);
 assert.equal(Buffer.from(openDummy(file, key.identity).data.value, "base64").toString("utf8"), value);
-await assert.rejects(tool.execute("call-2", { action: "seal", target: "dummy", entry: "SEAL_CHECK_MISSING" }), (error) => {
+await assert.rejects(tool.execute("call-2", { action: "seal", target: "dummy", entry: "SEAL_OTHER" }), (error) => {
   seen.push(String(error.stack));
-  return true;
+  return /wrong-entry/.test(error.message);
 });
+assert.equal(removed.length, 1);
 const all = seen.join("\n");
 assert.ok(!all.includes(value) && !all.includes(Buffer.from(value).toString("base64")) && !all.includes("ENC["));
 console.log("seal check: ok");

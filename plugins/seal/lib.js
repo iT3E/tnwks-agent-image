@@ -20,6 +20,7 @@ const MESSAGES = {
   "unknown-field": "the call has a field that the schema does not name",
   "unknown-target": "the target is not in the target list",
   "wrong-action": "the action, or its entry field, does not fit the kind of the target",
+  "wrong-entry": "the entry is not the one of the target: SEAL_ and the target name in uppercase, with _ for each hyphen",
   "bad-path": "a path of the change is not in the target list",
   "bad-target-list": "the target list does not fit its schema",
   "not-configured": "the plugin config is not complete",
@@ -89,7 +90,9 @@ export const PARAMETERS = {
       type: "string",
       pattern: ENTRY,
       maxLength: 128,
-      description: "The name of a store entry. For seal, and for create of a target with a typed value.",
+      description:
+        "The store entry of the target: SEAL_ and the target name in uppercase, with _ for each hyphen. " +
+        "For seal, and for create of a target with a typed value.",
     },
     change: {
       type: "object",
@@ -170,6 +173,10 @@ function parseTarget(target) {
   return parsed;
 }
 
+// The one store entry that a target can take. A call deletes its entry, so a
+// wrong name must never reach another one.
+export const entryNameOf = (name) => "SEAL_" + name.toUpperCase().replaceAll("-", "_");
+
 export function parseTargets(source) {
   let list;
   try {
@@ -180,6 +187,7 @@ export function parseTargets(source) {
   if (!isRecord(list) || !onlyKeys(list, ["targets"]) || !Array.isArray(list.targets)) fail("bad-target-list");
   const targets = list.targets.map(parseTarget);
   if (!unique(targets.map((t) => t.name))) fail("bad-target-list");
+  if (!unique(targets.map((t) => entryNameOf(t.name)))) fail("bad-target-list");
   if (!unique(targets.flatMap((t) => t.copies.map((c) => c.path)))) fail("bad-target-list");
   return targets;
 }
@@ -193,6 +201,7 @@ export function selectTarget(args, targets) {
   if (args.action === "seal" && !(typed && args.entry)) fail("wrong-action");
   if (args.action === "rotate" && typed) fail("wrong-action");
   if (args.action === "create" && typed !== Boolean(args.entry)) fail("wrong-action");
+  if (args.entry && args.entry !== entryNameOf(target.name)) fail("wrong-entry");
   if (args.action === "card") {
     const known = new Set([SOPS_CONFIG_PATH, ...targets.flatMap((t) => t.copies.map((c) => c.path))]);
     if (!args.change.paths.every((p) => known.has(p))) fail("bad-path");
