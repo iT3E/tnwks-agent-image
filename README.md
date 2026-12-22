@@ -496,7 +496,7 @@ repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. The `openclaw check` of the PR re-applies the series of `patches/openclaw/` to the new tag |
+| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. The `openclaw check` of the PR re-applies the series of `patches/openclaw/` to the new tag. **On hold at 2026.12.14** (a rule in `.github/renovate.json5`) until openclaw/openclaw#228360 is fixed in a stable release: later releases fail new sessions with HTTP 400 |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
@@ -522,6 +522,9 @@ old one. The workflow `image-age.yaml` runs it each day and on demand.
 - **The first newer release:** of the stable releases newer than the pin,
   the one that came out first. The check passes when there is none, or
   when it is 14 days old or less (`MAX_AGE_DAYS`, or `--max-days`).
+  While the pin is on hold ("The pins and their updates"), the check turns
+  red 14 days after 2026.12.15 came out. That is meant: it is the reminder
+  to look at the hold again.
 - **Three results:** `OK` (exit 0), `TOO OLD` (exit 1), and `CHECK ERROR`
   (exit 2) when the registry fails twice (one retry after 30 seconds) or a
   pin or a date can not be read. A check error says nothing about the age

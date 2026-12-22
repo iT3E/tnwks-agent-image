@@ -15,8 +15,13 @@ and when it goes.
 
 | Patch | Why | Upstream | Since |
 | --- | --- | --- | --- |
-| `0001-feat-ui-mute-the-microphone-of-a-web-Talk-call.patch` | A web Talk call can not mute the microphone without ending the call. The input owner disables the audio tracks of its one stream, so every transport sends silence and the call stays connected. | Not opened yet: after a soak in prod | The lab POC `pwa-talk-mute`, rebased on v2026.12.16 |
+| `0001-feat-ui-mute-the-microphone-of-a-web-Talk-call.patch` | A web Talk call can not mute the microphone without ending the call. The input owner disables the audio tracks of its one stream, so every transport sends silence and the call stays connected. | Not opened yet: after a soak in prod | The lab POC `pwa-talk-mute`, the same files, on v2026.12.14 |
 | `0002-feat-ui-a-mute-button-in-the-web-Talk-composer.patch` | The Mute microphone / Unmute microphone button of the Talk composer, and the "Microphone muted" status, on top of 0001. | The same pull request as 0001 | As 0001 |
+
+The pin is on hold at 2026.12.14 (openclaw/openclaw#228360,
+`.github/renovate.json5`), so the series is the one made for that tag. On
+v2026.12.16 and v2026.12.17 it needs a rebase: v0.35.0 of this repository
+has that version of the files.
 
 ## Rules
 
