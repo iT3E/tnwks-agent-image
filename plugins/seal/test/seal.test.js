@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import plugin from "../index.js";
-import { entryNameOf, parseConfig, parseTargets } from "../lib.js";
+import { GUARD_REASONS, entryNameOf, parseConfig, parseTargets } from "../lib.js";
 import { guardBody, tellGuard } from "../handoff.js";
 import { runSops, sopsArgs } from "../sops.js";
 import { marker, openDummy, throwawayKey } from "./age.js";
@@ -253,6 +253,41 @@ test("a fault of the store, sops, the guard or the delete shows a code only", as
   const kept = await run({ remove: boom });
   assert.equal(kept.out.result.result, "sealed-entry-kept");
   assert.equal(kept.h.outbox().length, 1);
+});
+
+test("each refusal or fault of the write guard clears the outbox and keeps the entry", async () => {
+  const key = throwawayKey();
+  const value = marker();
+  const refuse = (reason) => (id) => ({ status: 403, json: async () => ({ request_id: id, result: "refused", reason }) });
+  const cases = [
+    ...GUARD_REASONS.map((reason) => [refuse(reason), new RegExp("^seal: guard-refused-" + reason + ":")]),
+    [refuse(value), /^seal: guard-failed:/],
+    [refuse(["path-on-main"]), /^seal: guard-failed:/],
+    [() => ({ status: 403, json: async () => ({ request_id: "other", result: "refused", reason: "bad-request" }) }), /^seal: guard-failed:/],
+    [(id) => ({ status: 403, json: async () => ({ request_id: id, result: "accepted" }) }), /^seal: guard-failed:/],
+    [() => ({ status: 502, json: async () => JSON.parse("<html>" + value) }), /^seal: guard-failed:/],
+    [() => Promise.reject(new Error("connect " + value)), /^seal: guard-failed:/],
+  ];
+  for (const [answer, expected] of cases) {
+    let calls = 0;
+    const h = harness({
+      targets: [target(key.recipient)],
+      deps: {
+        resolve: async () => value,
+        tell: (guard, body) => tellGuard(guard, body, async () => ((calls += 1), answer(body.request_id))),
+      },
+    });
+    const { error } = await h.call({ action: "seal", target: "dummy-typed", entry: "SEAL_DUMMY_TYPED" });
+    assert.match(error, expected);
+    assert.equal(calls, 1);
+    assert.deepEqual([h.outbox(), h.removed], [[], []]);
+    assert.match(h.records()[0].result, /^failed:guard-/);
+    nothingLeaks(h, value);
+  }
+  // The table of HANDOFF.md and the code name the same reasons.
+  const doc = readFileSync(new URL("../HANDOFF.md", import.meta.url), "utf8");
+  const table = doc.slice(doc.indexOf("| Reason |")).split("\n\n")[0].split("\n").slice(2);
+  assert.deepEqual(table.map((row) => row.split("|")[1].trim()), GUARD_REASONS);
 });
 
 test("a KMS recipient with no session fails before the value is read", async () => {

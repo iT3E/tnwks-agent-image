@@ -1,7 +1,7 @@
 // The outbox and the handoff to the write guard (contract C8, HANDOFF.md).
 import { lstat, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { SealError } from "./lib.js";
+import { GUARD_REASONS, SealError } from "./lib.js";
 
 export const OUTBOX_DIR = "seal-outbox";
 const GUARD_TIMEOUT_MS = 15_000;
@@ -42,6 +42,8 @@ export const guardBody = ({ requestId, action, target, cardId, files }) => ({
 });
 
 // Tell the write guard about one seal. Any answer but the exact one is a fault.
+// A refusal gives a reason of the closed list, and nothing else of the answer
+// reaches an error.
 export async function tellGuard(guard, body, fetchFn = fetch) {
   try {
     const token = (await readFile(guard.tokenFile, "utf8")).trim();
@@ -53,9 +55,12 @@ export async function tellGuard(guard, body, fetchFn = fetch) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(GUARD_TIMEOUT_MS),
     });
-    const answer = response.status === 200 ? await response.json() : null;
-    if (answer?.request_id !== body.request_id || answer?.result !== "accepted") throw new SealError("guard-failed");
-  } catch {
-    throw new SealError("guard-failed");
+    const answer = await response.json();
+    if (answer?.request_id !== body.request_id) throw new SealError("guard-failed");
+    if (response.status === 200 && answer.result === "accepted") return;
+    const refused = answer.result === "refused" && GUARD_REASONS.includes(answer.reason);
+    throw new SealError(refused ? "guard-refused-" + answer.reason : "guard-failed");
+  } catch (error) {
+    throw error instanceof SealError ? error : new SealError("guard-failed");
   }
 }

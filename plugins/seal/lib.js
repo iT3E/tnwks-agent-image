@@ -32,9 +32,19 @@ const MESSAGES = {
   "sops-failed": "sops did not encrypt the file",
   "bad-sealed-file": "the output of sops does not match the target, so it was dropped",
   "outbox-failed": "the outbox could not be written",
-  "guard-failed": "the write guard did not accept the seal, so the outbox was cleared",
+  "guard-failed": "the write guard gave no valid answer, so the outbox was cleared and the entry is kept",
   internal: "an unexpected fault",
 };
+
+// The reasons of the write guard (contract C8). The plugin repeats a reason of
+// this list only.
+export const GUARD_REASONS = [
+  "bad-request", "request-id-reused", "unknown-target", "path-not-a-copy", "copies-incomplete", "path-not-on-main",
+  "path-on-main", "approval-missing", "unavailable",
+];
+for (const reason of GUARD_REASONS) {
+  MESSAGES["guard-refused-" + reason] = "the write guard refused the seal, so the outbox was cleared and the entry is kept";
+}
 
 export class SealError extends Error {
   constructor(code) {

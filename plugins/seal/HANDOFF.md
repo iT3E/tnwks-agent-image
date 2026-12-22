@@ -71,18 +71,38 @@ digests:
 { "request_id": "00000000-0000-4000-8000-000000000000", "result": "accepted" }
 ```
 
-- Each other status, body or redirect, and no answer in 15 seconds, is a
-  refusal. The plugin then removes the outbox folder, keeps the store entry and
-  fails the call with the code `guard-failed`.
+A refusal has status 403, or 409 for a request ID that came before with another
+body, and this body. The reason is a code of the table, and never file content:
+
+```json
+{ "request_id": "00000000-0000-4000-8000-000000000000", "result": "refused", "reason": "path-not-a-copy" }
+```
+
+| Reason | The guard reads tnwks-ops main and refuses when |
+| --- | --- |
+| bad-request | The body does not fit this contract |
+| request-id-reused | The request ID came before with another body |
+| unknown-target | The target list of main does not name the target |
+| path-not-a-copy | A path is not a copy of the named target |
+| copies-incomplete | The files are not exactly all copies of the target |
+| path-not-on-main | The action is seal or rotate, and a path does not exist on main |
+| path-on-main | The action is create, and a path exists on main |
+| approval-missing | card_id is null, and the domain is not infra, or the target has card: true, or the action is create |
+| unavailable | The guard can not read main or store the digests |
+
+- On a refusal, on any other status or body, on a redirect, and on no answer in
+  15 seconds, the plugin removes the outbox folder, keeps the store entry and
+  fails the call. The code of the failure is `guard-refused-<reason>` for a
+  reason of the table, and `guard-failed` for all else.
 - The same request ID with the same body gets the same answer. The same request
-  ID with another body gets status 409.
+  ID with another body is refused.
 - The plugin does not try again. The agent makes a new call, with a new ID.
 
 ## What the guard must do on its side
 
 - Take this call from the Gateway only. The bearer value is in a Secret that
   the Gateway container and the guard mount, and that no sandbox gets.
-- Compare each path with the copies of the target in the target list of main.
+- Refuse as the table of reasons says, on the state of main and not of a branch.
 - Log the request ID, the target, the paths and the digests, and not the
   Authorization header.
 

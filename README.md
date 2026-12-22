@@ -514,7 +514,12 @@ the path and the sha256 of each file, a request ID and the result.
   `seal-outbox/<request id>/` in the workspace, tell the write guard, delete
   the entry, and write one JSON line to the gateway log. The plugin has no
   decrypt.
-- **A fault** gives a code and a fixed text, and leaves no file.
+- **A fault** gives a code and a fixed text, and leaves no file. A refusal of the
+  write guard is a fault too: the entry stays in the store.
+- **The delete** is the soft delete of the store. When only the delete fails,
+  the seal stands and the result is `sealed-entry-kept`: remove the entry by
+  hand. The delete is still to be proven in a running gateway: the tests use a
+  fake for it.
 - **The card** holds for one call and its exact arguments, and offers
   allow-once and deny only. The approval gets an ID, which is in the gateway
   log line and in the call to the write guard. The card shows the paths and no

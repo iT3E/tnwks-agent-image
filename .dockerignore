@@ -14,4 +14,5 @@
 !plugins/pause/test/*.test.js
 !plugins/seal/*.js
 !plugins/seal/*.json
+!plugins/seal/*.md
 !plugins/seal/test/*.js
