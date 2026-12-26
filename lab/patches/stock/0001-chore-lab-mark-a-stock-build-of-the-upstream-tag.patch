@@ -1,0 +1,21 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "tnwks-infra-agent[bot]"
+ <363358431+tnwks-infra-agent[bot]@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 21:27:34 +0000
+Subject: [PATCH] chore(lab): mark a stock build of the upstream tag
+
+---
+ LAB-STOCK.md | 4 ++++
+ 1 file changed, 4 insertions(+)
+ create mode 100644 LAB-STOCK.md
+
+diff --git a/LAB-STOCK.md b/LAB-STOCK.md
+new file mode 100644
+index 0000000..d8be701
+--- /dev/null
++++ b/LAB-STOCK.md
+@@ -0,0 +1,4 @@
++# Stock lab build
++
++This tree is the upstream tag with this file added and no other change.
++The lab uses it to test an OpenClaw release as it is.

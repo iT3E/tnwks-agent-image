@@ -14,8 +14,11 @@ fetches the upstream tag, applies the series and builds the images
   `0002-<subject>.patch`, ...), which `git am` applies in name order. A
   directory with a `.gitkeep` only is a POC whose series is not written
   yet, and the workflow stops on it.
-- The POCs now: `pwa-talk-mute`, `pwa-talk-persist` and
-  `session-color-tool`. A new POC is a new directory. A POC that is done
+- The POCs now: `pwa-talk-mute`, `pwa-talk-persist`,
+  `session-color-tool` and `stock`. `stock` adds one text file and changes no
+  code, so it applies to every tag: use it by hand, with the tag as
+  `upstream_ref`, to test an upstream release in the lab as it is.
+  A new POC is a new directory. A POC that is done
   (released upstream, or dropped) goes with its directory.
 
 ## The base
