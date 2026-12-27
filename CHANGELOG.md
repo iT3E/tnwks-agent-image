@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.37.0 - 2026-12-27
+
+### Added
+
+* The seal plugin (plugins/seal) and a pinned sops binary. The tool encrypts a store entry or a new random value into the SOPS files of a target, with public keys only, and returns paths, digests and a request ID. It is off until the agent config in ops names it.
+
 ## v0.36.0 - 2026-12-27
 
 ### Changed
