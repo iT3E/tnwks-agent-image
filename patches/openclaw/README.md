@@ -15,7 +15,7 @@ and when it goes.
 
 | Patch | Why | Upstream | Since |
 | --- | --- | --- | --- |
-| `0001-feat-ui-mute-the-microphone-of-a-web-Talk-call.patch` | A web Talk call can not mute the microphone without ending the call. The input owner disables the audio tracks of its one stream, so every transport sends silence and the call stays connected. | Not opened yet: after a soak in prod | The lab POC `pwa-talk-mute`, rebased on v2026.12.16 |
+| `0001-feat-ui-mute-the-microphone-of-a-web-Talk-call.patch` | A web Talk call can not mute the microphone without ending the call. The input owner disables the audio tracks of its one stream, so every transport sends silence and the call stays connected. | Not opened yet: after a soak in prod | The lab POC `pwa-talk-mute`, rebased on v2026.12.21 |
 | `0002-feat-ui-a-mute-button-in-the-web-Talk-composer.patch` | The Mute microphone / Unmute microphone button of the Talk composer, and the "Microphone muted" status, on top of 0001. | The same pull request as 0001 | As 0001 |
 
 ## Rules
