@@ -18,27 +18,30 @@ digest() {
 umask 077
 mark="$OPENCLAW_STATE_DIR/auth-keys"
 mkdir -p "$mark"
-want=$(printf %s "$LITELLM_KEY_INFRA" | digest)
-pasted=no
-ok=
-for t in 1 2 3 4 5 6 7 8 9 10; do
-  echo "auth-keys try=$t" >&2
-  recover
-  if [ "$(cat "$mark/litellm-infra" 2> /dev/null || true)" != "$want" ]; then
-    printf %s "$LITELLM_KEY_INFRA" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
-      --agent infra --profile-id litellm:infra >&2 || true
-    pasted=yes
+for id in infra; do
+  key=$(printenv "LITELLM_KEY_$(printf %s "$id" | tr a-z A-Z)")
+  want=$(printf %s "$key" | digest)
+  # The same key as the last paste: no command opens the database.
+  if [ "$(cat "$mark/litellm-$id" 2> /dev/null || true)" = "$want" ]; then
+    echo "auth-keys agent=$id pasted=no"
+    continue
   fi
-  if node /app/openclaw.mjs models auth order set --provider litellm --agent infra litellm:infra >&2; then
-    ok=1
-    break
-  fi
-  # No saved profile: paste again on the next try.
-  rm -f "$mark/litellm-infra"
-  sleep 3
+  rm -f "$mark/litellm-$id"
+  ok=
+  for t in 1 2 3 4 5 6 7 8 9 10; do
+    echo "auth-keys try=$t" >&2
+    recover
+    printf %s "$key" | node /app/openclaw.mjs models auth paste-api-key --provider litellm \
+      --agent "$id" --profile-id "litellm:$id" >&2 || true
+    if node /app/openclaw.mjs models auth order set --provider litellm --agent "$id" "litellm:$id" >&2; then
+      ok=1
+      break
+    fi
+    sleep 3
+  done
+  if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=$id"; exit 1; fi
+  printf '%s\n' "$want" > "$mark/litellm-$id"
+  echo "auth-keys agent=$id pasted=yes"
 done
-if [ -z "$ok" ]; then echo "auth-keys result=failed step=order agent=infra"; exit 1; fi
-printf '%s\n' "$want" > "$mark/litellm-infra"
 recover
-echo "auth-keys agent=infra pasted=$pasted"
 echo "auth-keys result=done"

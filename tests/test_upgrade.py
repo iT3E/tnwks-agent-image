@@ -9,10 +9,11 @@ So an upgrade that does not work must fail here, before a release.
 2. The previous release of this image: the auth-keys step, the gateway, and a
    session with one message. Then a clean stop.
 3. The image under test: the auth-keys step, on the database that no gateway
-   of this version has migrated yet. First with the same key, which the step
-   does not paste again, then with a new key.
+   of this version has migrated yet. The key is the same, so the step must
+   leave the database alone: only the gateway may migrate it.
 4. The gateway of the image under test, on the same data. The session, the
    message and the key are still there, and no log line names the doctor.
+5. The auth-keys step with a new key, on the migrated database.
 
 The previous release is the newest one of .changes/ that the registry has: it
 is what the pods run before the upgrade. UPGRADE_FROM_IMAGE names another
@@ -259,12 +260,7 @@ class UpgradeOnPostgres(unittest.TestCase):
 
         self.assertIn("auth-keys agent=infra pasted=no", self.auth_keys(IMAGE_REF, key))
         self.schema_versions("after auth-keys with the same key")
-        self.assertIn(
-            "auth-keys agent=infra pasted=yes", self.auth_keys(IMAGE_REF, new_key)
-        )
-        self.schema_versions("after auth-keys with a new key")
-
-        new = self.start_gateway("new", IMAGE_REF, new_key)
+        new = self.start_gateway("new", IMAGE_REF, key)
         self.schema_versions("after the start of the gateway")
         self.assertIn(MESSAGE, self.call(new, "chat.history", {"sessionKey": SESSION}))
         profiles = self.cli(new, "models", "auth", "list", "--agent", "infra", "--json")
@@ -278,6 +274,11 @@ class UpgradeOnPostgres(unittest.TestCase):
         ]
         if doctor:
             self.fail_with_logs("the log names the doctor:\n" + "\n".join(doctor))
+
+        docker("stop", "-t", "60", new)
+        self.assertIn(
+            "auth-keys agent=infra pasted=yes", self.auth_keys(IMAGE_REF, new_key)
+        )
 
 
 if __name__ == "__main__":
