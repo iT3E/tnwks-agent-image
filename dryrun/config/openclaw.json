@@ -1,0 +1,161 @@
+{
+  "gateway": {},
+  "update": {
+    "checkOnStart": false
+  },
+  "telemetry": {
+    "enabled": false
+  },
+  "acp": {
+    "enabled": false
+  },
+  "commands": {
+    "config": false
+  },
+  "session": {
+    "dmScope": "per-channel-peer"
+  },
+  "tools": {
+    "elevated": {
+      "enabled": false
+    },
+    "exec": {
+      "host": "sandbox"
+    },
+    "codeMode": {
+      "enabled": true,
+      "executor": "quickjs",
+      "timeoutMs": 30000,
+      "memoryLimitBytes": 67108864,
+      "maxOutputBytes": 65536,
+      "maxPendingToolCalls": 16
+    },
+    "deny": [
+      "code_execution",
+      "file_fetch",
+      "file_write",
+      "dir_list",
+      "dir_fetch",
+      "gateway",
+      "github_publish",
+      "openclaw",
+      "plugins",
+      "terminal",
+      "portal",
+      "message",
+      "browser__*",
+      "*_browser__*",
+      "web_search",
+      "web_fetch",
+      "browser"
+    ],
+    "web": {
+      "search": {
+        "enabled": false
+      },
+      "fetch": {
+        "enabled": false
+      }
+    }
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "systemAgent": {
+        "agentId": "lab"
+      },
+      "sandbox": {
+        "mode": "off"
+      },
+      "model": {
+        "primary": "litellm/agents-lab"
+      },
+      "modelPolicy": {
+        "allow": [
+          "litellm/agents-lab"
+        ]
+      },
+      "contextPruning": {
+        "mode": "cache-ttl",
+        "ttl": "1h"
+      }
+    },
+    "entries": {
+      "lab": {
+        "name": "lab",
+        "workspace": "/home/node/data/state/workspace-lab",
+        "model": {
+          "primary": "litellm/agents-lab"
+        },
+        "modelPolicy": {
+          "allow": [
+            "litellm/agents-lab"
+          ]
+        }
+      }
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "${LITELLM_BASE_URL}",
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-lab",
+            "name": "Claude Opus 5.6 (agents-lab at the model gateway)",
+            "params": {
+              "canonicalModelId": "claude-opus-5-6"
+            },
+            "reasoning": true,
+            "input": [
+              "text",
+              "image"
+            ],
+            "cost": {
+              "input": 0.1,
+              "output": 0.5,
+              "cacheRead": 0.01,
+              "cacheWrite": 0.125
+            },
+            "contextWindow": 200000,
+            "maxTokens": 32000
+          }
+        ]
+      }
+    }
+  },
+  "auth": {
+    "profiles": {
+      "litellm:lab": {
+        "provider": "litellm",
+        "mode": "api_key"
+      }
+    },
+    "order": {
+      "litellm": [
+        "litellm:lab"
+      ]
+    }
+  },
+  "browser": {
+    "enabled": false
+  },
+  "plugins": {
+    "allow": [
+      "litellm",
+      "openai",
+      "openshell"
+    ],
+    "load": {},
+    "entries": {
+      "litellm": {
+        "enabled": true
+      }
+    }
+  }
+}
