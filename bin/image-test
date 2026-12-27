@@ -5,7 +5,8 @@
 # Usage: bin/image-test <image ref>
 #
 # 1. The checks that need Docker only (tests/test_image.py). They run on a
-#    workstation too (`task test`).
+#    workstation too (`task test`). Then the upgrade from the previous
+#    release on PostgreSQL (tests/test_upgrade.py), in both places too.
 # 2. In CI only: a kind cluster with the sandbox layer at the pinned release,
 #    a mock model server and a trace collector (tests/kind/up.sh). Then the
 #    tool test (tests/test_tools.py) and the trace test (tests/test_traces.py).
@@ -18,16 +19,6 @@ export IMAGE_REF="$image"
 export PYTHONDONTWRITEBYTECODE=1
 
 echo "== the image: $image"
-# TEMPORARY, for the first runs of this pull request only.
-rc=0
-r=ghcr.io/it3e/tnwks-agent-image
-cd "$repo/tests"
-echo "== RUN1 default"; python3 -m unittest -v test_upgrade || rc=1
-echo "== RUN2 0.5.4 to this image"; UPGRADE_FROM_IMAGE=$r:0.5.4 python3 -m unittest -v test_upgrade || rc=1
-echo "== RUN3 0.35.1 to 0.35.0 (2026.12.17)"; IMAGE_REF=$r:0.35.0 UPGRADE_FROM_IMAGE=$r:0.35.1 python3 -m unittest -v test_upgrade || rc=1
-echo "== RUN4 gateway alone"; UPGRADE_FROM_IMAGE=$r:0.5.4 python3 -m unittest -v diag_upgrade.Diag || rc=1
-echo "== RUN5 end"
-exit $rc
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 
 # The upgrade from the previous release on PostgreSQL (tests/test_upgrade.py).
