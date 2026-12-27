@@ -95,7 +95,7 @@ run() {
     const hit = all.match(/.{0,80}(extra usage|third-party apps).{0,120}/i);
     const reply = one(texts.join(" "));
     if (hit) console.log("result=400 " + one(hit[0]));
-    else if (process.env.RC !== "0") console.log("result=error rc=" + process.env.RC + " " + one(all).slice(-500));
+    else if (process.env.RC !== "0") console.log("result=error rc=" + process.env.RC + " " + one(out + rd("/tmp/c/err")).slice(0, 400) + " ... " + one(all).slice(-400));
     else if (compacted !== undefined) console.log(compacted ? "result=ok compacted=true" : "result=error compacted=false " + one(out).slice(0, 300));
     else if (reply) console.log("result=ok reply=" + reply.slice(0, 80));
     else console.log("result=error no-reply " + one(all).slice(-500));
