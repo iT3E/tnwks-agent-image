@@ -52,6 +52,11 @@ else say "step=plugins result=error $(tail -n 2 /tmp/c/plugins.log | tr '\n' ' '
 if oc doctor --fix --non-interactive > /tmp/c/doctor.log 2>&1; then say "step=doctor result=ok"
 else say "step=doctor result=error $(tail -n 3 /tmp/c/doctor.log | tr '\n' ' ' | cut -c1-400)"; fi
 
+# The key of the model gateway into the auth profile, as the lab agent does.
+if printf %s "$LITELLM_API_KEY" | oc models auth paste-api-key --provider litellm --agent lab --profile-id litellm:lab > /tmp/c/key.log 2>&1; then say "step=key result=ok"
+else say "step=key result=error $(tail -n 3 /tmp/c/key.log | tr '\n' ' ' | sed 's/sk-[A-Za-z0-9_-]*/sk-***/g' | cut -c1-400)"; fi
+oc models auth order set --provider litellm --agent lab litellm:lab > /dev/null 2>&1 || true
+
 oc gateway run > /tmp/c/gw.log 2>&1 &
 GW=$!
 if ! wait_port 127.0.0.1 18789 180 || ! node -e '
