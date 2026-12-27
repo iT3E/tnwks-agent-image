@@ -30,6 +30,8 @@ paths = [
   "clawhub-plugins.txt",
   # The approval plugin: which tool calls wait for the owner.
   "plugins/host-approval/",
+  # The seal plugin: it encrypts values for the owner and for the cluster.
+  "plugins/seal/",
 ]
 # The prompt files of Appendix A, in any folder: hard from the day one lands.
 optional_paths = [

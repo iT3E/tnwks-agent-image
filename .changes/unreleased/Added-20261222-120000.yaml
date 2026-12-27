@@ -1,0 +1,3 @@
+kind: Added
+body: 'The seal plugin (plugins/seal) and a pinned sops binary. The tool encrypts a store entry or a new random value into the SOPS files of a target, with public keys only, and returns paths, digests and a request ID. It is off until the agent config in ops names it.'
+time: 2026-12-22T12:00:00.000000000Z
