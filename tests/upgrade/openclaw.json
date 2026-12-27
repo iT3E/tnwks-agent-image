@@ -1,0 +1,95 @@
+{
+  "gateway": {
+    "mode": "local",
+    "bind": "loopback",
+    "port": 18789,
+    "auth": {
+      "mode": "token"
+    },
+    "controlUi": {
+      "enabled": false
+    }
+  },
+  "update": {
+    "checkOnStart": false
+  },
+  "agents": {
+    "ownership": "explicit",
+    "defaults": {
+      "model": {
+        "primary": "litellm/agents-infra"
+      }
+    },
+    "entries": {
+      "infra": {
+        "name": "infra",
+        "workspace": "/home/node/.openclaw/workspace-infra"
+      }
+    }
+  },
+  "models": {
+    "mode": "replace",
+    "catalogRefresh": {
+      "enabled": false
+    },
+    "providers": {
+      "litellm": {
+        "baseUrl": "http://litellm.invalid:4000",
+        "api": "anthropic-messages",
+        "models": [
+          {
+            "id": "agents-infra",
+            "name": "no model answers in this test",
+            "input": [
+              "text"
+            ],
+            "contextWindow": 200000,
+            "maxTokens": 8192
+          }
+        ]
+      }
+    }
+  },
+  "auth": {
+    "profiles": {
+      "litellm:infra": {
+        "provider": "litellm",
+        "mode": "api_key"
+      }
+    },
+    "order": {
+      "litellm": [
+        "litellm:infra"
+      ]
+    }
+  },
+  "plugins": {
+    "allow": [
+      "memory-core"
+    ]
+  },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  },
+  "database": {
+    "postgres": {
+      "connection": {
+        "source": "env",
+        "provider": "default",
+        "id": "OPENCLAW_DATABASE_DSN"
+      },
+      "schemaPrefix": "openclaw",
+      "recoveryCaptures": "server"
+    },
+    "families": {
+      "state": {
+        "engine": "postgres"
+      },
+      "agent": {
+        "engine": "postgres"
+      }
+    }
+  }
+}
