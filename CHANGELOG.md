@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.36.0 - 2026-12-27
+
+### Changed
+
+* OpenClaw goes from 2026.12.14 to 2026.12.21, and Renovate updates it again. 2026.12.17 failed new and compacted sessions with HTTP 400 (openclaw/openclaw#228360); 2026.12.21 passed the same test in the lab. The patch series of patches/openclaw/ is rebased. The agent database moves to schema 48
+
 ## v0.35.1 - 2026-12-22
 
 ### Fixed
