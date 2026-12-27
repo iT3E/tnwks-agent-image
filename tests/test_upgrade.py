@@ -12,8 +12,11 @@ So an upgrade that does not work must fail here, before a release.
    of this version has migrated yet. The key is the same, so the step must
    leave the database alone: only the gateway may migrate it.
 4. The gateway of the image under test, on the same data. The session, the
-   message and the key are still there, and no log line names the doctor.
-5. The auth-keys step with a new key, on the migrated database.
+   message, the automation and the key are still there, and no log line names
+   the doctor.
+5. The previous release again, on the migrated database. This only reports if
+   a revert of the image alone is a way back. It never fails the test.
+6. The auth-keys step with a new key, on the migrated database.
 
 The previous release is the newest one of .changes/ that the registry has: it
 is what the pods run before the upgrade. UPGRADE_FROM_IMAGE names another
@@ -37,6 +40,32 @@ STATE = "/home/node/.openclaw"
 SESSION = "agent:infra:upgrade-test"
 MESSAGE = "UPGRADE-TEST-MESSAGE-41c7e9"
 LOG_LINES = 120
+
+# An automation like the watchers of the pods: a trigger script that calls an
+# MCP tool, and a tool list. It is due after the test, so it never runs.
+AUTOMATION = {
+    "name": "upgrade-test-watcher",
+    "agentId": "infra",
+    "enabled": True,
+    "schedule": {"kind": "every", "everyMs": 86400000},
+    "sessionTarget": "isolated",
+    "wakeMode": "now",
+    "trigger": {
+        "script": "let s;try{s=JSON.stringify(await MCP.github.pullRequestRead("
+        "{method:'get',owner:'o',repo:'r',pullNumber:1}))}catch(e){return{fire:false}}"
+        "return{fire:/merged\\W+true/.test(s),message:'merged',state:{}}",
+        "once": True,
+    },
+    "payload": {
+        "kind": "agentTurn",
+        "message": "Watcher fired.",
+        "toolsAllow": ["*", "github__pull_request_read"],
+    },
+}
+
+# The gateway repairs the store of the automations by itself at the start. It
+# names its backup of that store "doctor-cron", and asks for nothing.
+CRON_BACKUP = "Saved pre-repair cron backup"
 
 # The one log line that names the doctor in each container: it is about the
 # systemd unit of a gateway on a host, and not about the state.
@@ -245,6 +274,30 @@ class UpgradeOnPostgres(unittest.TestCase):
             *["--params", json.dumps(params), "--json"],
         )
 
+    def automation(self, name):
+        """The automation of the test, without what the gateway writes on it."""
+        output = self.call(name, "cron.list", {"includeDisabled": True})
+        jobs = json.loads(output[output.index("{") : output.rindex("}") + 1])["jobs"]
+        found = [job for job in jobs if job["name"] == AUTOMATION["name"]]
+        self.assertEqual(1, len(found), output)
+        job = {key: found[0].get(key) for key in AUTOMATION}
+        job["schedule"] = {k: v for k, v in job["schedule"].items() if k != "anchorMs"}
+        return job
+
+    def way_back(self, previous, key):
+        """Report, with no failure, if the previous release still opens the
+        upgraded database. If not, a revert of the image is not a way back:
+        the database needs a restore too."""
+        try:
+            back = self.start_gateway("back", previous, key)
+            history = self.call(back, "chat.history", {"sessionKey": SESSION})
+            verdict = "yes" if MESSAGE in history else "NO, the message is gone"
+            docker("stop", "-t", "60", back)
+        except Exception as error:
+            verdict = f"NO, restore the database\n{str(error)[-6000:]}"
+        self.schema_versions("after the way back")
+        print(f"the way back to {previous} by the image alone: {verdict}", flush=True)
+
     def test_upgrade(self):
         previous = os.environ.get("UPGRADE_FROM_IMAGE") or previous_release()
         print(f"\nthe upgrade: {previous} -> {IMAGE_REF}", flush=True)
@@ -255,6 +308,9 @@ class UpgradeOnPostgres(unittest.TestCase):
         old = self.start_gateway("old", previous, key)
         self.call(old, "sessions.create", {"key": SESSION, "agentId": "infra"})
         self.call(old, "chat.inject", {"sessionKey": SESSION, "message": MESSAGE})
+        self.call(old, "cron.add", AUTOMATION)
+        automation = self.automation(old)
+        print(f"the automation: {json.dumps(automation)}", flush=True)
         docker("stop", "-t", "60", old)
         self.schema_versions(f"of {previous}")
 
@@ -267,15 +323,22 @@ class UpgradeOnPostgres(unittest.TestCase):
         print(profiles, flush=True)
         self.assertIn("litellm:infra", profiles)
         logs = docker("logs", new)
+        for line in (logs.stdout + logs.stderr).splitlines():
+            if re.search(r"^\s*- |\bcron\b|automation", line, re.IGNORECASE):
+                print(f"the new gateway: {line[:300]}", flush=True)
+        self.assertEqual(automation, self.automation(new))
         doctor = [
             line
             for line in (logs.stdout + logs.stderr).splitlines()
-            if re.search("doctor", line, re.IGNORECASE) and NO_SYSTEMD not in line
+            if re.search("doctor", line, re.IGNORECASE)
+            and NO_SYSTEMD not in line
+            and CRON_BACKUP not in line
         ]
         if doctor:
             self.fail_with_logs("the log names the doctor:\n" + "\n".join(doctor))
 
         docker("stop", "-t", "60", new)
+        self.way_back(previous, key)
         self.assertIn(
             "auth-keys agent=infra pasted=yes", self.auth_keys(IMAGE_REF, new_key)
         )

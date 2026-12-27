@@ -15,16 +15,16 @@ resets the mute when the call stops. The chat realtime state carries
 realtimeTalkMicrophoneMuted and a toggleRealtimeTalkMicrophone action;
 each new call starts unmuted.
 ---
- ui/src/pages/chat/chat-realtime.ts | 16 ++++++++++++++++
- ui/src/pages/chat/talk/input.ts    | 23 +++++++++++++++++++++++
+ ui/src/pages/chat/chat-realtime.ts | 15 +++++++++++++++
+ ui/src/pages/chat/talk/capture.ts  | 23 +++++++++++++++++++++++
  ui/src/pages/chat/talk/session.ts  | 17 +++++++++++++++++
- 3 files changed, 56 insertions(+)
+ 3 files changed, 55 insertions(+)
 
 diff --git a/ui/src/pages/chat/chat-realtime.ts b/ui/src/pages/chat/chat-realtime.ts
-index 7ebc973..54ed4bc 100644
+index 07ad7f4..8403b1a 100644
 --- a/ui/src/pages/chat/chat-realtime.ts
 +++ b/ui/src/pages/chat/chat-realtime.ts
-@@ -35,6 +35,7 @@ export type ChatRealtimeState = {
+@@ -34,6 +34,7 @@ export type ChatRealtimeState = {
    toggleRealtimeTalk: (playback?: GatewaySpeechPlayback) => Promise<void>;
    toggleRealtimeTalkCamera: () => Promise<void>;
    switchRealtimeTalkCamera: () => Promise<void>;
@@ -32,7 +32,7 @@ index 7ebc973..54ed4bc 100644
  };
  
  export type ChatRealtimeView = {
-@@ -48,6 +49,8 @@ export type ChatRealtimeView = {
+@@ -47,6 +48,8 @@ export type ChatRealtimeView = {
    realtimeTalkVideoCapable: boolean;
    realtimeTalkVideoPending: boolean;
    realtimeTalkCameraError: boolean;
@@ -41,7 +41,7 @@ index 7ebc973..54ed4bc 100644
  };
  
  type ChatRealtimeSnapshot = {
-@@ -72,6 +75,7 @@ class ChatRealtimeOwner {
+@@ -69,6 +72,7 @@ function idleTalkState() {
      realtimeTalkVideoCapable: false,
      realtimeTalkVideoPending: false,
      realtimeTalkCameraError: false,
@@ -49,15 +49,7 @@ index 7ebc973..54ed4bc 100644
      realtimeTalkSession: null,
      realtimeTalkVoiceController: null,
      realtimeTalkPlayback: null,
-@@ -135,6 +139,7 @@ export function stopChatRealtimeTalk(
-     realtimeTalkVideoCapable: false,
-     realtimeTalkVideoPending: false,
-     realtimeTalkCameraError: false,
-+    realtimeTalkMicrophoneMuted: false,
-     realtimeTalkConversationState: options.preserveConversation
-       ? continueRealtimeTalkConversation(state.realtimeTalk.snapshot.realtimeTalkConversationState)
-       : createRealtimeTalkConversationState(),
-@@ -185,6 +190,8 @@ function attachChatRealtimeActions(
+@@ -181,6 +185,8 @@ export function attachChatRealtimePageActions(
    ): Promise<RealtimeTalkSession | undefined> => {
      state.realtimeTalk.update({
        realtimeTalkUseSystemDefault: null,
@@ -66,7 +58,7 @@ index 7ebc973..54ed4bc 100644
      });
      if (!canStart()) {
        return undefined;
-@@ -368,4 +375,13 @@ function attachChatRealtimeActions(
+@@ -334,4 +340,13 @@ export function attachChatRealtimePageActions(
        state.realtimeTalk.snapshot.realtimeTalkVideoStream === null,
      );
    state.switchRealtimeTalkCamera = async () => actionsRuntime?.switchRealtimeTalkCamera(state);
@@ -80,11 +72,11 @@ index 7ebc973..54ed4bc 100644
 +    state.realtimeTalk.update({ realtimeTalkMicrophoneMuted: muted });
 +  };
  }
-diff --git a/ui/src/pages/chat/talk/input.ts b/ui/src/pages/chat/talk/input.ts
-index 9dbb4c3..8d51600 100644
---- a/ui/src/pages/chat/talk/input.ts
-+++ b/ui/src/pages/chat/talk/input.ts
-@@ -277,6 +277,7 @@ async function openRealtimeTalkMedia(
+diff --git a/ui/src/pages/chat/talk/capture.ts b/ui/src/pages/chat/talk/capture.ts
+index 00d3732..f167073 100644
+--- a/ui/src/pages/chat/talk/capture.ts
++++ b/ui/src/pages/chat/talk/capture.ts
+@@ -100,6 +100,7 @@ async function openRealtimeTalkMedia(
  export class RealtimeTalkInputOwner {
    private controller: AbortController | null = null;
    private media: MediaStream | null = null;
@@ -92,7 +84,7 @@ index 9dbb4c3..8d51600 100644
  
    constructor(
      private onEnded: (detail: string) => void,
-@@ -287,6 +288,26 @@ export class RealtimeTalkInputOwner {
+@@ -110,6 +111,26 @@ export class RealtimeTalkInputOwner {
      return this.media;
    }
  
@@ -119,20 +111,20 @@ index 9dbb4c3..8d51600 100644
    hasEchoCancellation(): boolean {
      return (
        this.stream
-@@ -322,6 +343,8 @@ export class RealtimeTalkInputOwner {
+@@ -144,6 +165,8 @@ export class RealtimeTalkInputOwner {
          throw realtimeTalkAbortReason(controller.signal);
        }
        this.media = media;
 +      // A microphone opened while muted, or reopened during the call, stays muted.
 +      this.applyMuted(media);
        const onEnded = () => {
-         // A queued event from a retired microphone must not end its replacement.
          if (this.controller !== controller) {
+           return;
 diff --git a/ui/src/pages/chat/talk/session.ts b/ui/src/pages/chat/talk/session.ts
-index 9b31714..88cda96 100644
+index 10cf0c0..43caddc 100644
 --- a/ui/src/pages/chat/talk/session.ts
 +++ b/ui/src/pages/chat/talk/session.ts
-@@ -81,6 +81,8 @@ export class RealtimeTalkSession {
+@@ -83,6 +83,8 @@ export class RealtimeTalkSession {
    private clientVoiceSessionOwner: ClientVoiceSessionOwner | undefined;
    private canPlayWake: (() => boolean) | undefined;
    private chimes: TalkChimes | undefined;
@@ -150,8 +142,8 @@ index 9b31714..88cda96 100644
 +      this.input = input;
        this.pendingStartup = input;
        try {
-         // Browser permission can wait indefinitely; do not spend a provider's
-@@ -421,11 +426,23 @@ export class RealtimeTalkSession {
+         await input.open(this.localOptions.inputDeviceId);
+@@ -411,11 +416,23 @@ export class RealtimeTalkSession {
      try {
        return this.retireTransport(options);
      } finally {
