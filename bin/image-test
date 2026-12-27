@@ -20,8 +20,13 @@ export PYTHONDONTWRITEBYTECODE=1
 echo "== the image: $image"
 # TEMPORARY, for the first runs of this pull request only.
 rc=0
-(cd "$repo/tests" && UPGRADE_FROM_IMAGE=ghcr.io/it3e/tnwks-agent-image:0.5.4 python3 -m unittest -v test_upgrade) || rc=1
-(cd "$repo/tests" && python3 -m unittest -v test_upgrade) || rc=1
+r=ghcr.io/it3e/tnwks-agent-image
+cd "$repo/tests"
+echo "== RUN1 default"; python3 -m unittest -v test_upgrade || rc=1
+echo "== RUN2 0.5.4 to this image"; UPGRADE_FROM_IMAGE=$r:0.5.4 python3 -m unittest -v test_upgrade || rc=1
+echo "== RUN3 0.35.1 to 0.35.0 (2026.12.17)"; IMAGE_REF=$r:0.35.0 UPGRADE_FROM_IMAGE=$r:0.35.1 python3 -m unittest -v test_upgrade || rc=1
+echo "== RUN4 gateway alone"; UPGRADE_FROM_IMAGE=$r:0.5.4 python3 -m unittest -v diag_upgrade.Diag || rc=1
+echo "== RUN5 end"
 exit $rc
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 

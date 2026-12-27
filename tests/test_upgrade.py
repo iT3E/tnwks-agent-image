@@ -37,6 +37,10 @@ SESSION = "agent:infra:upgrade-test"
 MESSAGE = "UPGRADE-TEST-MESSAGE-41c7e9"
 LOG_LINES = 120
 
+# The one log line that names the doctor in each container: it is about the
+# systemd unit of a gateway on a host, and not about the state.
+NO_SYSTEMD = "Agent exec isolation unavailable"
+
 # The role and the database as the operator of the cluster makes them: the
 # role of the gateway is no superuser, and the extensions are there before it.
 DATABASE = """
@@ -205,7 +209,8 @@ class UpgradeOnPostgres(unittest.TestCase):
             *["run", "--rm", *self.pod(key), image, "sh", "/upgrade/auth-keys.sh"],
             check=False,
         )
-        print(f"auth-keys on {image}:\n{step.stdout}{step.stderr}", flush=True)
+        tries = step.stderr.count("auth-keys try=")
+        print(f"auth-keys on {image}, tries={tries}:\n{step.stdout}", flush=True)
         if step.returncode != 0:
             self.fail_with_logs(
                 f"auth-keys failed on {image}:\n{step.stdout}{step.stderr}"
@@ -266,8 +271,11 @@ class UpgradeOnPostgres(unittest.TestCase):
         print(profiles, flush=True)
         self.assertIn("litellm:infra", profiles)
         logs = docker("logs", new)
-        lines = (logs.stdout + logs.stderr).splitlines()
-        doctor = [line for line in lines if re.search("doctor", line, re.IGNORECASE)]
+        doctor = [
+            line
+            for line in (logs.stdout + logs.stderr).splitlines()
+            if re.search("doctor", line, re.IGNORECASE) and NO_SYSTEMD not in line
+        ]
         if doctor:
             self.fail_with_logs("the log names the doctor:\n" + "\n".join(doctor))
 

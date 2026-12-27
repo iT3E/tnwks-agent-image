@@ -68,6 +68,11 @@
       "memory-core"
     ]
   },
+  "meta": {
+    "migrations": {
+      "skillWorkshopPlugin": true
+    }
+  },
   "database": {
     "postgres": {
       "connection": {
