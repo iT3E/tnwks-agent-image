@@ -13,7 +13,9 @@ So an upgrade that does not work must fail here, before a release.
    leave the database alone: only the gateway may migrate it.
 4. The gateway of the image under test, on the same data. The session, the
    message and the key are still there, and no log line names the doctor.
-5. The auth-keys step with a new key, on the migrated database.
+5. The previous release again, on the migrated database. This only reports if
+   a revert of the image alone is a way back. It never fails the test.
+6. The auth-keys step with a new key, on the migrated database.
 
 The previous release is the newest one of .changes/ that the registry has: it
 is what the pods run before the upgrade. UPGRADE_FROM_IMAGE names another
@@ -245,6 +247,20 @@ class UpgradeOnPostgres(unittest.TestCase):
             *["--params", json.dumps(params), "--json"],
         )
 
+    def way_back(self, previous, key):
+        """Report, with no failure, if the previous release still opens the
+        upgraded database. If not, a revert of the image is not a way back:
+        the database needs a restore too."""
+        try:
+            back = self.start_gateway("back", previous, key)
+            history = self.call(back, "chat.history", {"sessionKey": SESSION})
+            verdict = "yes" if MESSAGE in history else "NO, the message is gone"
+            docker("stop", "-t", "60", back)
+        except Exception as error:
+            verdict = f"NO, restore the database\n{str(error)[-6000:]}"
+        self.schema_versions("after the way back")
+        print(f"the way back to {previous} by the image alone: {verdict}", flush=True)
+
     def test_upgrade(self):
         previous = os.environ.get("UPGRADE_FROM_IMAGE") or previous_release()
         print(f"\nthe upgrade: {previous} -> {IMAGE_REF}", flush=True)
@@ -276,6 +292,7 @@ class UpgradeOnPostgres(unittest.TestCase):
             self.fail_with_logs("the log names the doctor:\n" + "\n".join(doctor))
 
         docker("stop", "-t", "60", new)
+        self.way_back(previous, key)
         self.assertIn(
             "auth-keys agent=infra pasted=yes", self.auth_keys(IMAGE_REF, new_key)
         )

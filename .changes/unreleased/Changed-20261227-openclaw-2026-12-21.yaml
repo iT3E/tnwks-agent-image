@@ -1,0 +1,3 @@
+kind: Changed
+body: OpenClaw goes from 2026.12.14 to 2026.12.21, and Renovate updates it again. 2026.12.17 failed new and compacted sessions with HTTP 400 (openclaw/openclaw#228360); 2026.12.21 passed the same test in the lab. The patch series of patches/openclaw/ is rebased. The agent database moves to schema 48
+time: 2026-12-27T16:50:00Z
