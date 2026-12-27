@@ -19,9 +19,6 @@ export IMAGE_REF="$image"
 export PYTHONDONTWRITEBYTECODE=1
 
 echo "== the image: $image"
-# TEMPORARY
-(cd "$repo/tests" && UPGRADE_FROM_IMAGE=ghcr.io/it3e/tnwks-agent-image:0.5.4 python3 -m unittest -v test_upgrade) && echo "== PROOF passed"
-exit 1
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 
 # The upgrade from the previous release on PostgreSQL (tests/test_upgrade.py).
