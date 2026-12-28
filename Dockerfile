@@ -23,7 +23,7 @@ FROM ${PRODUCT_IMAGE} AS product
 # chart of the same release. So one Renovate update moves all three.
 # From 0.1.10 OpenShell publishes its images on quay.io/ai-openshell and its
 # releases on github.com/ai-openshell/openshell.
-FROM quay.io/ai-openshell/sandbox:0.1.13@sha256:426df4feed4afa294ffcd9c942381d3cbdf55d05cb32ea48c4f9d418715631e8 AS openshell-release
+FROM quay.io/ai-openshell/sandbox:0.1.14@sha256:a8eca740f677d1ca166bb9862a86f903e3f17eb02f83f11c427c78d9e4f9200d AS openshell-release
 
 # ---- the OpenShell CLI ----
 # The OpenClaw plugin calls the CLI to make a sandbox and to reach it over SSH.
