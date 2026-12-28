@@ -1,0 +1,566 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: "tnwks-infra-agent[bot]"
+ <363358431+tnwks-infra-agent[bot]@users.noreply.github.com>
+Date: Mon, 28 Dec 2026 02:37:41 +0000
+Subject: [PATCH] feat(ui): mute the microphone during a browser Talk call
+
+Add a Mute microphone button to the chat composer during a Talk call. The
+mute disables the audio tracks of the call's microphone stream, so the call
+stays connected on every transport and sends silence.
+
+The mute stays on when the microphone reopens, for each split Talk capture,
+and when a voice change replaces the session. A new call starts unmuted.
+---
+ ui/src/components/icon-data-tools.ts          |  3 +++
+ ui/src/i18n/locales/en-chat-composer.ts       |  3 +++
+ ui/src/pages/chat/chat-composer-video.test.ts | 18 +++++++++++++++
+ ui/src/pages/chat/chat-pane-render.ts         |  2 ++
+ ui/src/pages/chat/chat-realtime.test.ts       | 18 +++++++++++++++
+ ui/src/pages/chat/chat-realtime.ts            | 12 ++++++++++
+ .../components/chat-composer-controls.tsx     | 23 ++++++++++++++++++-
+ .../chat/components/chat-composer-frame.ts    |  2 ++
+ .../chat/components/chat-composer-types.ts    |  1 +
+ .../chat/components/chat-voice-activity.tsx   |  5 +++-
+ .../pages/chat/composer-dictation-session.ts  |  4 ++++
+ ui/src/pages/chat/talk/capture.ts             | 12 ++++++++++
+ .../pages/chat/talk/chat-actions-runtime.ts   |  4 ++++
+ ui/src/pages/chat/talk/input.test.ts          | 23 +++++++++++++++++++
+ ui/src/pages/chat/talk/session.test.ts        | 14 ++++++++++-
+ ui/src/pages/chat/talk/session.ts             | 19 +++++++++++++++
+ ui/src/pages/chat/talk/split.test.ts          | 22 ++++++++++++++++++
+ ui/src/pages/chat/talk/split.ts               | 10 ++++++++
+ 18 files changed, 192 insertions(+), 3 deletions(-)
+
+diff --git a/ui/src/components/icon-data-tools.ts b/ui/src/components/icon-data-tools.ts
+index 18cdd3f..2ef14aa 100644
+--- a/ui/src/components/icon-data-tools.ts
++++ b/ui/src/components/icon-data-tools.ts
+@@ -167,6 +167,9 @@ export const toolIconData = {
+   mic: strokePathData(
+     "M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3ZM19 10v2a7 7 0 0 1-14 0v-2M12 19v3",
+   ),
++  micOff: strokePathData(
++    "M2 2l20 20M18.89 13.23A7.12 7.12 0 0 0 19 12v-2M5 10v2a7 7 0 0 0 12 5M15 9.34V5a3 3 0 0 0-5.68-1.33M9 9v3a3 3 0 0 0 5.12 2.12M12 19v3",
++  ),
+   volume: strokePathData("M16 5 11 9H7v6h4l5 4Z"),
+   volume2: strokeIconData([
+     ["polygon", { points: "11 5 6 9 2 9 2 15 6 15 11 19 11 5" }],
+diff --git a/ui/src/i18n/locales/en-chat-composer.ts b/ui/src/i18n/locales/en-chat-composer.ts
+index 98a5185..16503bd 100644
+--- a/ui/src/i18n/locales/en-chat-composer.ts
++++ b/ui/src/i18n/locales/en-chat-composer.ts
+@@ -188,6 +188,8 @@ const catalog = {
+       switchCamera: "Switch camera",
+       turnCameraOff: "Turn camera off",
+       turnCameraOn: "Turn camera on",
++      muteMicrophone: "Mute microphone",
++      unmuteMicrophone: "Unmute microphone",
+       voiceTranscript: "Voice transcript",
+     },
+     queue: {
+@@ -296,6 +298,7 @@ const catalog = {
+       preparing: "Preparing voice session…",
+       connecting: "Connecting voice input…",
+       listening: "Listening…",
++      microphoneMuted: "Microphone muted",
+       selectionFailed: "Couldn’t change the voice. Restart the call.",
+       selectionTimedOut: "Voice change timed out. Restart the call.",
+       selectionConfirmationFailed: "OpenClaw couldn’t confirm the voice change. Restart the call.",
+diff --git a/ui/src/pages/chat/chat-composer-video.test.ts b/ui/src/pages/chat/chat-composer-video.test.ts
+index c9eb252..2ce3d02 100644
+--- a/ui/src/pages/chat/chat-composer-video.test.ts
++++ b/ui/src/pages/chat/chat-composer-video.test.ts
+@@ -50,6 +50,24 @@ it("enables the camera only for a healthy video-capable talk session", () => {
+   expect(button(failed.container, t("chat.composer.turnCameraOn")).disabled).toBe(true);
+ });
+ 
++it("labels the microphone button by its mute state", () => {
++  const onToggleRealtimeMicrophone = vi.fn();
++  const { container, props } = talk({ onToggleRealtimeMicrophone });
++  const mute = button(container, t("chat.composer.muteMicrophone"));
++  expect(mute.getAttribute("aria-pressed")).toBe("false");
++  mute.click();
++  expect(onToggleRealtimeMicrophone).toHaveBeenCalledOnce();
++  props.realtimeTalkMicrophoneMuted = true;
++  renderComposerInto(container, props);
++  const unmute = button(container, t("chat.composer.unmuteMicrophone"));
++  expect(unmute.getAttribute("aria-pressed")).toBe("true");
++  expect(container.querySelector(".agent-chat__voice-status")?.textContent).toBe(
++    t("chat.voice.microphoneMuted"),
++  );
++  const connecting = talk({ onToggleRealtimeMicrophone, realtimeTalkStatus: "connecting" });
++  expect(button(connecting.container, t("chat.composer.muteMicrophone")).disabled).toBe(true);
++});
++
+ it("switches multiple cameras and mirrors a user-facing preview", () => {
+   const onSwitchRealtimeCamera = vi.fn();
+   const stream = cameraStream("user");
+diff --git a/ui/src/pages/chat/chat-pane-render.ts b/ui/src/pages/chat/chat-pane-render.ts
+index 8dc1f14..40d4234 100644
+--- a/ui/src/pages/chat/chat-pane-render.ts
++++ b/ui/src/pages/chat/chat-pane-render.ts
+@@ -562,6 +562,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
+       realtimeTalkVideoCapable: state.realtimeTalk.snapshot.realtimeTalkVideoCapable,
+       realtimeTalkVideoPending: state.realtimeTalk.snapshot.realtimeTalkVideoPending,
+       realtimeTalkCameraError: state.realtimeTalk.snapshot.realtimeTalkCameraError,
++      realtimeTalkMicrophoneMuted: state.realtimeTalk.snapshot.realtimeTalkMicrophoneMuted,
+       connected: state.connected,
+       offline: gatewaySnapshot.offlineStable,
+       gatewayClient: state.client,
+@@ -689,6 +690,7 @@ export class ChatPaneRuntime extends ChatPaneLayoutRender {
+         state.realtimeTalk.snapshot.realtimeTalkUseSystemDefault ?? undefined,
+       onToggleRealtimeTalk: () => (providerPaused ? undefined : void state.toggleRealtimeTalk()),
+       onToggleRealtimeCamera: () => void state.toggleRealtimeTalkCamera(),
++      onToggleRealtimeMicrophone: () => state.toggleRealtimeTalkMicrophone(),
+       onSwitchRealtimeCamera: () => void state.switchRealtimeTalkCamera(),
+       onDismissError: () => dismissChatError(state),
+       onDismissRealtimeTalkError: () => dismissRealtimeTalkError(state),
+diff --git a/ui/src/pages/chat/chat-realtime.test.ts b/ui/src/pages/chat/chat-realtime.test.ts
+index b84a479..b020a4d 100644
+--- a/ui/src/pages/chat/chat-realtime.test.ts
++++ b/ui/src/pages/chat/chat-realtime.test.ts
+@@ -167,6 +167,8 @@ it.each([false, true])(
+     state.realtimeTalk.update({
+       realtimeTalkCameraDevices: [{ deviceId: "old-camera", label: "Old camera" }],
+     });
++    state.toggleRealtimeTalkMicrophone();
++    const setMuted = vi.spyOn(RealtimeTalkSession.prototype, "setMicrophoneMuted");
+     for (const listener of listeners) {
+       listener(
+         gatewayEventFrame("talk.voice.change", {
+@@ -181,7 +183,10 @@ it.each([false, true])(
+     await vi.waitFor(() => expect(creates).toBe(2));
+     expect(state.sessionKey).toBe("main");
+     expect(read().realtimeTalkSession).not.toBe(oldSession);
++    expect(setMuted.mock.calls).toEqual([[true]]);
++    expect(setMuted.mock.contexts[0]).toBe(read().realtimeTalkSession);
+     expect(read()).toMatchObject({
++      realtimeTalkMicrophoneMuted: true,
+       realtimeTalkVideoStream: null,
+       realtimeTalkCameraDevices: [],
+     });
+@@ -271,6 +276,19 @@ it.each([false, true])(
+   },
+ );
+ 
++it("mutes the current call and starts the next one unmuted", async () => {
++  const setMuted = vi.spyOn(RealtimeTalkSession.prototype, "setMicrophoneMuted");
++  state.toggleRealtimeTalkMicrophone();
++  expect(read().realtimeTalkMicrophoneMuted).toBe(false);
++  await start();
++  state.toggleRealtimeTalkMicrophone();
++  expect(read().realtimeTalkMicrophoneMuted).toBe(true);
++  await state.toggleRealtimeTalk();
++  await start();
++  expect(read().realtimeTalkMicrophoneMuted).toBe(false);
++  expect(setMuted.mock.calls).toEqual([[true]]);
++});
++
+ it("retires the completed provider call and accepts a new Talk start on the next tap", async () => {
+   const first = await start();
+   first.callbacks.onStatus?.("listening");
+diff --git a/ui/src/pages/chat/chat-realtime.ts b/ui/src/pages/chat/chat-realtime.ts
+index 07ad7f4..58aa49d 100644
+--- a/ui/src/pages/chat/chat-realtime.ts
++++ b/ui/src/pages/chat/chat-realtime.ts
+@@ -34,6 +34,7 @@ export type ChatRealtimeState = {
+   toggleRealtimeTalk: (playback?: GatewaySpeechPlayback) => Promise<void>;
+   toggleRealtimeTalkCamera: () => Promise<void>;
+   switchRealtimeTalkCamera: () => Promise<void>;
++  toggleRealtimeTalkMicrophone: () => void;
+ };
+ 
+ export type ChatRealtimeView = {
+@@ -47,6 +48,7 @@ export type ChatRealtimeView = {
+   realtimeTalkVideoCapable: boolean;
+   realtimeTalkVideoPending: boolean;
+   realtimeTalkCameraError: boolean;
++  realtimeTalkMicrophoneMuted: boolean;
+ };
+ 
+ type ChatRealtimeSnapshot = {
+@@ -69,6 +71,7 @@ function idleTalkState() {
+     realtimeTalkVideoCapable: false,
+     realtimeTalkVideoPending: false,
+     realtimeTalkCameraError: false,
++    realtimeTalkMicrophoneMuted: false,
+     realtimeTalkSession: null,
+     realtimeTalkVoiceController: null,
+     realtimeTalkPlayback: null,
+@@ -230,6 +233,7 @@ export function attachChatRealtimePageActions(
+       state.realtimeTalk.snapshot.realtimeTalkVoiceController?.dispose();
+       state.realtimeTalk.update({
+         realtimeTalkVoiceController: null,
++        realtimeTalkMicrophoneMuted: false,
+       });
+     }
+     const itemPrefix = voiceChange ? `voice-${conversationGeneration}:` : "";
+@@ -334,4 +338,12 @@ export function attachChatRealtimePageActions(
+       state.realtimeTalk.snapshot.realtimeTalkVideoStream === null,
+     );
+   state.switchRealtimeTalkCamera = async () => actionsRuntime?.switchRealtimeTalkCamera(state);
++  state.toggleRealtimeTalkMicrophone = () => {
++    const { realtimeTalkMicrophoneMuted, realtimeTalkSession } = state.realtimeTalk.snapshot;
++    if (!realtimeTalkSession) {
++      return;
++    }
++    realtimeTalkSession.setMicrophoneMuted(!realtimeTalkMicrophoneMuted);
++    state.realtimeTalk.update({ realtimeTalkMicrophoneMuted: !realtimeTalkMicrophoneMuted });
++  };
+ }
+diff --git a/ui/src/pages/chat/components/chat-composer-controls.tsx b/ui/src/pages/chat/components/chat-composer-controls.tsx
+index ab3ef53..701e13a 100644
+--- a/ui/src/pages/chat/components/chat-composer-controls.tsx
++++ b/ui/src/pages/chat/components/chat-composer-controls.tsx
+@@ -320,6 +320,12 @@ export function renderChatPrimaryActionsSolid(
+   const voiceErrored = () => props.voiceStatus === "error";
+   const cameraLabel = () =>
+     t(props.voiceVideoEnabled ? "chat.composer.turnCameraOff" : "chat.composer.turnCameraOn");
++  const microphoneLabel = () =>
++    t(
++      props.voiceMicrophoneMuted
++        ? "chat.composer.unmuteMicrophone"
++        : "chat.composer.muteMicrophone",
++    );
+   const sendDisabledReason = () =>
+     props.canSend && canSubmitBeforeChatHistory(props.draft) ? null : props.submitDisabledReason;
+   const sendBusy = () => props.sending || Boolean(sendDisabledReason() && props.submitPending);
+@@ -465,9 +471,24 @@ export function renderChatPrimaryActionsSolid(
+           aria-live="polite"
+           aria-atomic="true"
+         >
+-          {voiceStatusLabel(props.voiceStatus, props.voiceDetail)}
++          {voiceStatusLabel(props.voiceStatus, props.voiceDetail, props.voiceMicrophoneMuted)}
+         </span>
+       </Show>
++      <Show when={props.voiceActive && props.onToggleMicrophone}>
++        <openclaw-tooltip prop:content={microphoneLabel()}>
++          <button
++            class="chat-send-btn chat-send-btn--voice"
++            type="button"
++            onClick={() => props.onToggleMicrophone?.()}
++            disabled={props.voiceStatus === "connecting" || voiceErrored()}
++            aria-label={microphoneLabel()}
++            aria-pressed={props.voiceMicrophoneMuted ? "true" : "false"}
++          >
++            <Icon name={props.voiceMicrophoneMuted ? "micOff" : "mic"} />
++            <span class="agent-chat__control-label">{microphoneLabel()}</span>
++          </button>
++        </openclaw-tooltip>
++      </Show>
+       <Show when={props.voiceActive && props.voiceVideoCapable && props.onToggleCamera}>
+         <openclaw-tooltip prop:content={cameraLabel()}>
+           <button
+diff --git a/ui/src/pages/chat/components/chat-composer-frame.ts b/ui/src/pages/chat/components/chat-composer-frame.ts
+index 373eda7..c1bfafe 100644
+--- a/ui/src/pages/chat/components/chat-composer-frame.ts
++++ b/ui/src/pages/chat/components/chat-composer-frame.ts
+@@ -600,10 +600,12 @@ export function createChatComposerContext(
+     voiceVideoCapable: props.realtimeTalkVideoCapable,
+     voiceVideoEnabled: Boolean(props.realtimeTalkVideoStream),
+     voiceVideoPending: props.realtimeTalkVideoPending,
++    voiceMicrophoneMuted: Boolean(props.realtimeTalkMicrophoneMuted),
+     onAbort: onStop,
+     onSend: (event?: Event) => submitDraft(state.composerTextarea?.value ?? props.draft, event),
+     onToggleVoice: props.onToggleRealtimeTalk ? toggleRealtimeTalk : undefined,
+     onToggleCamera: props.onToggleRealtimeCamera,
++    onToggleMicrophone: props.onToggleRealtimeMicrophone,
+     microphonePicker,
+     readDictation: dictation ? () => dictation : undefined,
+     talkReady: devicePicker.realtimeStatus === "ready",
+diff --git a/ui/src/pages/chat/components/chat-composer-types.ts b/ui/src/pages/chat/components/chat-composer-types.ts
+index 4c5b8f7..6132045 100644
+--- a/ui/src/pages/chat/components/chat-composer-types.ts
++++ b/ui/src/pages/chat/components/chat-composer-types.ts
+@@ -222,6 +222,7 @@ export type ChatComposerProps = ChatAttachmentControlsProps & {
+   ) => void | Promise<boolean | void>;
+   onToggleRealtimeTalk?: () => void;
+   onToggleRealtimeCamera?: () => void;
++  onToggleRealtimeMicrophone?: () => void;
+   onSwitchRealtimeCamera?: () => void;
+   onDismissRealtimeTalkError?: () => void;
+   onDismissRealtimeTalkInputNotice?: () => void;
+diff --git a/ui/src/pages/chat/components/chat-voice-activity.tsx b/ui/src/pages/chat/components/chat-voice-activity.tsx
+index 6d9fbf4..9d8e768 100644
+--- a/ui/src/pages/chat/components/chat-voice-activity.tsx
++++ b/ui/src/pages/chat/components/chat-voice-activity.tsx
+@@ -16,6 +16,7 @@ registerEnglishCatalog(registerChatComposerEnglish);
+ export function voiceStatusLabel(
+   status: RealtimeTalkStatus | undefined,
+   detail: string | null | undefined,
++  microphoneMuted = false,
+ ) {
+   return (
+     detail?.trim() ||
+@@ -24,7 +25,9 @@ export function voiceStatusLabel(
+         ? "chat.voice.asking"
+         : status === "connecting"
+           ? "chat.voice.connecting"
+-          : "chat.voice.listening",
++          : microphoneMuted
++            ? "chat.voice.microphoneMuted"
++            : "chat.voice.listening",
+     )
+   );
+ }
+diff --git a/ui/src/pages/chat/composer-dictation-session.ts b/ui/src/pages/chat/composer-dictation-session.ts
+index 6952f87..643c02d 100644
+--- a/ui/src/pages/chat/composer-dictation-session.ts
++++ b/ui/src/pages/chat/composer-dictation-session.ts
+@@ -459,6 +459,10 @@ export class ComposerDictationSession {
+     }
+   }
+ 
++  setMicrophoneMuted(muted: boolean): void {
++    this.input.setMuted(muted);
++  }
++
+   hasEchoCancellation(): boolean {
+     return this.input.hasEchoCancellation();
+   }
+diff --git a/ui/src/pages/chat/talk/capture.ts b/ui/src/pages/chat/talk/capture.ts
+index 00d3732..dd3037e 100644
+--- a/ui/src/pages/chat/talk/capture.ts
++++ b/ui/src/pages/chat/talk/capture.ts
+@@ -100,6 +100,7 @@ async function openRealtimeTalkMedia(
+ export class RealtimeTalkInputOwner {
+   private controller: AbortController | null = null;
+   private media: MediaStream | null = null;
++  private microphoneMuted = false;
+ 
+   constructor(
+     private onEnded: (detail: string) => void,
+@@ -110,6 +111,14 @@ export class RealtimeTalkInputOwner {
+     return this.media;
+   }
+ 
++  /** Disabled tracks send silence, so the call stays connected while muted. */
++  setMuted(muted: boolean): void {
++    this.microphoneMuted = muted;
++    for (const track of this.media?.getAudioTracks() ?? []) {
++      track.enabled = !muted;
++    }
++  }
++
+   hasEchoCancellation(): boolean {
+     return (
+       this.stream
+@@ -144,6 +153,9 @@ export class RealtimeTalkInputOwner {
+         throw realtimeTalkAbortReason(controller.signal);
+       }
+       this.media = media;
++      if (this.microphoneMuted) {
++        this.setMuted(true);
++      }
+       const onEnded = () => {
+         if (this.controller !== controller) {
+           return;
+diff --git a/ui/src/pages/chat/talk/chat-actions-runtime.ts b/ui/src/pages/chat/talk/chat-actions-runtime.ts
+index 5096409..6ab3588 100644
+--- a/ui/src/pages/chat/talk/chat-actions-runtime.ts
++++ b/ui/src/pages/chat/talk/chat-actions-runtime.ts
+@@ -374,6 +374,10 @@ export async function startChatRealtimeSession(
+       : {},
+     { inputDeviceId, videoDeviceId, split, playback, talkChimes },
+   );
++  // A voice change replaces the session. Keep a muted microphone muted.
++  if (state.realtimeTalk.snapshot.realtimeTalkMicrophoneMuted) {
++    session.setMicrophoneMuted(true);
++  }
+   state.realtimeTalk.update({
+     realtimeTalkSession: session,
+   });
+diff --git a/ui/src/pages/chat/talk/input.test.ts b/ui/src/pages/chat/talk/input.test.ts
+index b904431..4ed9233 100644
+--- a/ui/src/pages/chat/talk/input.test.ts
++++ b/ui/src/pages/chat/talk/input.test.ts
+@@ -140,6 +140,29 @@ describe("realtime Talk microphone lifetime", () => {
+     expect(onEnded).not.toHaveBeenCalled();
+   });
+ 
++  it("mutes without releasing the microphone and stays muted when it reopens", async () => {
++    const tracks = [true, true].map((enabled) =>
++      Object.assign(new EventTarget(), { enabled, stop: vi.fn() }),
++    );
++    const getUserMedia = vi.fn();
++    for (const track of tracks) {
++      getUserMedia.mockResolvedValueOnce({
++        getTracks: () => [track],
++        getAudioTracks: () => [track],
++      });
++    }
++    stubMediaDevices({ getUserMedia });
++    const input = createMicrophoneInput();
++    await input.open(undefined);
++    input.setMuted(true);
++    expect(tracks[0]?.enabled).toBe(false);
++    expect(tracks[0]?.stop).not.toHaveBeenCalled();
++    await input.open(undefined);
++    expect(tracks[1]?.enabled).toBe(false);
++    input.setMuted(false);
++    expect(tracks[1]?.enabled).toBe(true);
++  });
++
+   it("cancels permission acquisition without retaining late microphone access", async () => {
+     const { track, addEventListener, stream } = microphoneFixture();
+     const media = pendingMedia();
+diff --git a/ui/src/pages/chat/talk/session.test.ts b/ui/src/pages/chat/talk/session.test.ts
+index 6f68409..4a2c19f 100644
+--- a/ui/src/pages/chat/talk/session.test.ts
++++ b/ui/src/pages/chat/talk/session.test.ts
+@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { createDeferred } from "../../../../../test/helpers/promise.js";
+ import { GatewayRelayRealtimeTalkTransport } from "./gateway-relay.ts";
+ import { GoogleLiveRealtimeTalkTransport } from "./google-live.ts";
+-import { useRealtimeTalkMicrophoneFixture } from "./input.test-support.ts";
++import { audioFixture, stubMedia, useRealtimeTalkMicrophoneFixture } from "./input.test-support.ts";
+ import { createGatewayRelaySession } from "./session.test-support.ts";
+ import { RealtimeTalkSession, switchActiveRealtimeTalkCameras } from "./session.ts";
+ import type { RealtimeTalkTransport } from "./shared.ts";
+@@ -347,6 +347,18 @@ describe("RealtimeTalkSession", () => {
+     void session.stop();
+   });
+ 
++  it("applies a mute chosen before the microphone opens", async () => {
++    const { track, stream } = audioFixture();
++    stubMedia(stream);
++    const session = sessionFor(videoRequest());
++    session.setMicrophoneMuted(true);
++    await session.start();
++    expect(track).toHaveProperty("enabled", false);
++    session.setMicrophoneMuted(false);
++    expect(track).toHaveProperty("enabled", true);
++    void session.stop();
++  });
++
+   it("applies a Settings camera selection to an active video session", async () => {
+     const request = videoRequest("voice-settings-camera");
+     const session = sessionFor(request, { onVideoCapability: vi.fn() });
+diff --git a/ui/src/pages/chat/talk/session.ts b/ui/src/pages/chat/talk/session.ts
+index 10cf0c0..6a18534 100644
+--- a/ui/src/pages/chat/talk/session.ts
++++ b/ui/src/pages/chat/talk/session.ts
+@@ -82,6 +82,8 @@ export class RealtimeTalkSession {
+   private transcriptQueue = VOICE_TRANSCRIPT_QUEUE_POLICY.createQueue();
+   private clientVoiceSessionOwner: ClientVoiceSessionOwner | undefined;
+   private canPlayWake: (() => boolean) | undefined;
++  private applyMicrophoneMuted: ((muted: boolean) => void) | undefined;
++  private microphoneMuted = false;
+   private chimes: TalkChimes | undefined;
+   private readonly callbacks: RealtimeTalkCallbacks;
+ 
+@@ -116,6 +118,7 @@ export class RealtimeTalkSession {
+       this.chimes?.end(false);
+       this.chimes = undefined;
+       this.canPlayWake = undefined;
++      this.applyMicrophoneMuted = undefined;
+       this.closed = false;
+       this.callbacks.onStatus?.("connecting", t("chat.voice.preparing"));
+       if (this.localOptions.talkChimes) {
+@@ -148,6 +151,7 @@ export class RealtimeTalkSession {
+           (echoCancellation) => this.chimes?.resumedSplitCapture(echoCancellation),
+         );
+         this.canPlayWake = () => transport.hasEchoCancellation();
++        this.attachMicrophone((muted) => transport.setMicrophoneMuted(muted));
+         this.pendingStartup = transport;
+         try {
+           const result = await transport.start();
+@@ -182,6 +186,7 @@ export class RealtimeTalkSession {
+         (detail) => this.callbacks.onStatus?.("connecting", detail),
+       );
+       this.canPlayWake = () => input?.hasEchoCancellation() === true;
++      this.attachMicrophone((muted) => input?.setMuted(muted));
+       this.pendingStartup = input;
+       try {
+         await input.open(this.localOptions.inputDeviceId);
+@@ -411,11 +416,25 @@ export class RealtimeTalkSession {
+     try {
+       return this.retireTransport(options);
+     } finally {
++      this.applyMicrophoneMuted = undefined;
++      this.microphoneMuted = false;
+       this.chimes?.end(playBye);
+       this.callbacks.onStatus?.("idle");
+     }
+   }
+ 
++  setMicrophoneMuted(muted: boolean): void {
++    this.microphoneMuted = muted;
++    this.applyMicrophoneMuted?.(muted);
++  }
++
++  private attachMicrophone(applyMuted: (muted: boolean) => void): void {
++    this.applyMicrophoneMuted = applyMuted;
++    if (this.microphoneMuted) {
++      applyMuted(true);
++    }
++  }
++
+   getVoiceSessionId(): string | undefined {
+     return this.closed ? undefined : this.voiceSessionId;
+   }
+diff --git a/ui/src/pages/chat/talk/split.test.ts b/ui/src/pages/chat/talk/split.test.ts
+index 07db9f5..373499f 100644
+--- a/ui/src/pages/chat/talk/split.test.ts
++++ b/ui/src/pages/chat/talk/split.test.ts
+@@ -747,3 +747,25 @@ it("keeps split Talk listening after a successfully completed empty utterance",
+   expect(tracks).toHaveLength(2);
+   expect(h.called("chat.send")).toBe(false);
+ });
++
++it("keeps the microphone muted when split Talk opens the next capture", async () => {
++  const h = harness();
++  h.intercept("talk.session.close", async (_next, params) => {
++    const captureId = asOptionalRecord(params)?.sessionId;
++    h.emit("talk.event", {
++      transcriptionSessionId: captureId,
++      type: "transcript",
++      text: "",
++      final: true,
++    });
++    h.emit("talk.event", { transcriptionSessionId: captureId, type: "close", reason: "completed" });
++    return { ok: true };
++  });
++  await h.state.toggleRealtimeTalk();
++  h.state.toggleRealtimeTalkMicrophone();
++  expect(tracks[0]).toHaveProperty("enabled", false);
++  h.utterance();
++  await vi.advanceTimersByTimeAsync(0);
++  expect(tracks).toHaveLength(2);
++  expect(tracks[1]).toHaveProperty("enabled", false);
++});
+diff --git a/ui/src/pages/chat/talk/split.ts b/ui/src/pages/chat/talk/split.ts
+index 894765e..be11836 100644
+--- a/ui/src/pages/chat/talk/split.ts
++++ b/ui/src/pages/chat/talk/split.ts
+@@ -46,6 +46,7 @@ function* segmentReply(text: string): Generator<{ index: number; segment: string
+ 
+ export class SplitTalkTransport implements RealtimeTalkTransport {
+   private capture: ComposerDictationSession | null = null;
++  private microphoneMuted = false;
+   private closed: RealtimeVoiceCloseOptions["disposition"];
+   private runId: string | undefined;
+   private chatAbort: AbortController | undefined;
+@@ -82,6 +83,11 @@ export class SplitTalkTransport implements RealtimeTalkTransport {
+     this.callbacks.onInputLevel?.(0);
+   }
+ 
++  setMicrophoneMuted(muted: boolean): void {
++    this.microphoneMuted = muted;
++    this.capture?.setMicrophoneMuted(muted);
++  }
++
+   hasEchoCancellation(): boolean {
+     return this.capture?.hasEchoCancellation() === true;
+   }
+@@ -116,6 +122,10 @@ export class SplitTalkTransport implements RealtimeTalkTransport {
+       },
+     );
+     this.capture = capture;
++    // Each turn opens its own microphone.
++    if (this.microphoneMuted) {
++      capture.setMicrophoneMuted(true);
++    }
+     await capture.start();
+   }
+ 
