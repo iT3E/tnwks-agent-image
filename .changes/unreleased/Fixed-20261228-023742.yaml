@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The mute button of web Talk works in two more cases (patches/openclaw/). A voice change during a call started a new session with the microphone on: a muted microphone now stays muted. Split Talk (separate speech-to-text and text-to-speech) showed "Microphone muted" and went on listening: the mute now reaches the microphone of each turn. The series is one patch now, with tests for upstream; the image build does not run them.'
-time: 2026-12-28T02:37:42.000000000Z
