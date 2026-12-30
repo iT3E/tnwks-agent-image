@@ -6,7 +6,7 @@ import { WEB_CHANNEL, makePlugin } from "../index.js";
 import {
   HOST_CALL_TOOL, callHostServer, createHostCallTool, hostCallEvent, parseRpcBody, toToolResult,
 } from "../host-call.js";
-import { parseConfig } from "../lib.js";
+import { READ_TOOLS, isOpenRead, parseConfig, readArgsFault } from "../lib.js";
 
 // Lab values, not real IDs. No log line and no error may hold one of them.
 const APPROVER = "1000001";
@@ -248,4 +248,97 @@ test("execute: no config, no key or a bad shape fails before any request; else i
   assert.equal(r.content[0].text, "done");
   assert.equal(f2.calls[0].url, RAW.mcpUrl);
   assert.deepEqual(f2.calls[2].body.params, { name: "run-command", arguments: { command: "id", profile: "agent" } });
+});
+
+const READS_DEV = { ...RAW_DEV, readTools: [...READ_TOOLS] };
+const refusal = (r) => {
+  assert.equal(r?.block, true);
+  assert.equal(r.requireApproval, undefined);
+  return r.blockReason;
+};
+
+test("a read with connection for profile is refused with the right form, never a card", async () => {
+  const { hook } = await load(READS_DEV);
+  for (const ctx of [OWNER, webTurn({ deviceId: DEVICE })]) {
+    assert.equal(refusal(hook(call("read-command", { connection: "agent", command: "df -h" }), ctx)),
+      'host-approval: host_call: read-command takes {profile, command}; "connection" is not an argument, send profile:"agent"');
+  }
+  assert.match(refusal(hook(call("read-command", { connectionName: "agent", command: "df -h" }), OWNER)),
+    /"connectionName" is not an argument, send profile:"agent"$/);
+  // Another host: the hint does not send the agent to the read profile.
+  assert.match(refusal(hook(call("read-command", { connection: "agent-windows", command: "ver" }), OWNER)),
+    /"connection" is not an argument, send that name as profile \(only profile:"agent" runs with no card\)$/);
+  // With the profile there, the wrong key goes.
+  assert.match(refusal(hook(call("read-command", { connection: "agent", profile: "agent", command: "df -h" }), OWNER)),
+    /"connection" is not an argument, leave it out$/);
+  assert.match(refusal(hook(call("list-connections", { profile: "agent" }), OWNER)),
+    /list-connections takes no arguments; "profile" is not an argument, leave it out$/);
+  // A key that is not a plain name is not in the reason, so not in the log.
+  assert.match(refusal(hook(call("read-command", { "a\nb": 1, profile: "agent", command: "df -h" }), OWNER)),
+    /a key of the call is not an argument, leave it out$/);
+});
+
+test("a read that needs a profile and has none is refused with the right form", async () => {
+  const { hook } = await load(READS_DEV);
+  for (const none of [{}, { profile: undefined }, { profile: null }, { profile: "" }]) {
+    assert.equal(refusal(hook(call("read-command", { command: "df -h", ...none }), OWNER)),
+      'host-approval: host_call: read-command takes {profile, command}; no profile is given, send profile:"agent"');
+  }
+  assert.match(refusal(hook(call("sftp-list", { remotePath: "/var/log" }), OWNER)), /no profile is given/);
+  assert.match(refusal(hook(call("sftp-download", { remotePath: "/etc/hostname" }), OWNER)), /no profile is given/);
+});
+
+test("each read in its right form runs with no card, the ones with an optional profile too", async () => {
+  const { hook } = await load(READS_DEV);
+  for (const [tool, args] of [
+    ["read-command", { profile: "agent", command: "df -h" }],
+    ["sftp-list", { profile: "agent", remotePath: "/var/log", maxEntries: 5 }],
+    ["sftp-download", { profile: "agent", remotePath: "/etc/hostname" }],
+    ["list-connections", undefined],
+    ["list-sessions", {}],
+    ["read-session-output", { name: "tail", lines: 5 }],
+  ]) {
+    assert.equal(hook(call(tool, args), OWNER), undefined, tool);
+  }
+});
+
+test("another profile, each write and a read that is not open still take the card", async () => {
+  const { hook } = await load(READS_DEV);
+  for (const [tool, args] of [
+    ["read-command", { profile: "agent-windows", command: "df -h" }],
+    ["list-sessions", { profile: "agent-windows" }],
+    ["run-command", { profile: "agent", command: "id" }],
+    ["run-command", { command: "id" }],
+    ["run-command", { connection: "agent", command: "id" }],
+  ]) {
+    const ev = call(tool, args);
+    const r = hook(ev, OWNER);
+    assert.ok(r?.requireApproval, `${tool} ${JSON.stringify(args)}`);
+    assert.equal(r.block, undefined);
+    assert.deepEqual(r.params, ev.params);
+  }
+  // With no readTools, the call takes the card as before.
+  const closed = await load(RAW_DEV);
+  assert.ok(closed.hook(call("read-command", { connection: "agent", command: "df -h" }), OWNER)?.requireApproval);
+});
+
+test("an argument that the server has but the open reads do not list still takes the card", () => {
+  // No read tool has such an argument at the pinned release, so the schema
+  // of a later one stands in.
+  const { config } = parseConfig({ ...RAW, readTools: [...READ_TOOLS] });
+  const later = { "read-command": ["profile", "command", "session"] };
+  const args = { profile: "agent", command: "df -h", session: "s" };
+  assert.equal(readArgsFault("read-command", args, config, later), undefined);
+  assert.equal(isOpenRead("read-command", args, config), false);
+  assert.match(readArgsFault("read-command", args, config), /"session" is not an argument, leave it out$/);
+});
+
+test("the host__ path keeps its card for a read with wrong arguments", async () => {
+  const { hook } = await load(READS_DEV);
+  assert.ok(hook({ toolName: "host__read-command", params: { connection: "agent", command: "df -h" } }, OWNER)?.requireApproval);
+});
+
+test("the description gives the exact form of a read", () => {
+  const { description } = createHostCallTool(() => undefined);
+  assert.ok(description.includes('{tool:"read-command", arguments:{profile:"agent", command}}'));
 });

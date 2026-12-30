@@ -11,7 +11,8 @@
 // The tool is a door, not a second gate. index.js maps each host_call to the
 // host server call it names (hostCallEvent) before lib.js decides, so the
 // decision, the card text and the refusals are those of that host__* call:
-// a listed read runs, each other call asks the approver, and a turn that is
+// a listed read runs, each other call asks the approver, a read with wrong
+// arguments goes back to the agent with no card (readArgsFault), and a turn that is
 // not his (on his channel, or the web UI with webApproverId or a listed
 // device) is refused before a card. A call of the agent in a listed session
 // (webAgentTurnSessions) stays refused: that rule maps promptTools only.
@@ -22,6 +23,8 @@
 // gateway: initialize, notifications/initialized, tools/call, and a DELETE
 // of the session.
 
+import { readArgsFault } from "./lib.js";
+
 export const HOST_CALL_TOOL = "host_call";
 export const HOST_CALL_TIMEOUT_MS = 120_000;
 const PROTOCOL_VERSION = "2025-06-18";
@@ -29,7 +32,8 @@ const MAX_RESULT_CHARS = 200_000;
 
 // The host server call that a host_call names: { toolName, params }, or an
 // error string. The params are exactly { tool, arguments? }: the tool a
-// known tool of the host server, the arguments an object.
+// known tool of the host server, the arguments an object, and those of a read
+// ones that the tool has, with a profile where it needs one.
 export function hostCallTarget(params, config, prefix) {
   if (!params || typeof params !== "object" || Array.isArray(params)) return "the params are not an object";
   const keys = Object.keys(params);
@@ -40,6 +44,8 @@ export function hostCallTarget(params, config, prefix) {
   if (typeof tool !== "string" || !config?.knownTools?.has(tool)) return "unknown tool of the host server";
   const args = params.arguments === undefined ? {} : params.arguments;
   if (!args || typeof args !== "object" || Array.isArray(args)) return "the arguments are not an object";
+  const fault = readArgsFault(tool, args, config);
+  if (fault !== undefined) return fault;
   return { toolName: prefix + tool, params: args };
 }
 
@@ -163,15 +169,18 @@ export function createHostCallTool(getState, env = process.env, fetchImpl = fetc
     label: "Host call",
     description:
       "Run one tool of the host server (the Windows hosts and WSL distros): the same tools as host__*, for a " +
-      "turn where those are not loaded (the web UI). A listed read-command runs at once; each other call " +
-      "shows an approval card to the owner in the chat that asked, and runs only when he allows it.",
+      "turn where those are not loaded (the web UI). The exact form of a read: " +
+      '{tool:"read-command", arguments:{profile:"agent", command}}. The host is named by profile, not ' +
+      "connection; a read with a wrong argument or no profile is refused with the right form. Each call that " +
+      "is not an open read shows an approval card to the owner in the chat that asked, and runs only when he " +
+      "allows it.",
     parameters: {
       type: "object",
       additionalProperties: false,
       required: ["tool"],
       properties: {
         tool: { type: "string", description: "The host server tool, as in host__<tool> (e.g. read-command, run-command)." },
-        arguments: { type: "object", description: "The arguments of that tool, as for host__<tool>." },
+        arguments: { type: "object", description: 'The arguments of that tool, as for host__<tool>. For read-command: {profile:"agent", command}.' },
       },
     },
     getExecutionTimeoutMs() {

@@ -303,6 +303,11 @@ and [`test/agent-turn.test.js`](plugins/host-approval/test/agent-turn.test.js).
 | `webApproverDeviceIds` | At most 8 IDs of the paired devices of the approver, each with no space. A web turn whose `requester.deviceId` is one of them is a turn of the approver. The product sets it from OpenClaw `2026.12.1`: the paired device that the Gateway verified for the connection of the turn, and none when another device or a source with no device steers the run (`docs/plugins/hooks/tool-policy.md`, "Device-aware policy"). Only `requester.deviceId` counts: never `approvalReviewerDeviceId`, a `deviceId` outside the requester, a tool argument or a client name |
 | `webAgentTurnSessions` | At most 8 session keys (`agent:<agent ID>:<the rest>`, no space), only with a `webApproverDeviceIds` list that is not empty. A web turn with no sender ID and no device field in one of these sessions (a turn that the agent starts itself, as the end of a sub-agent or the wake of a watcher; at OpenClaw `2026.12.1` it has that shape) is a turn of the approver for a `promptTools` tool only: it gets a card. A host server call of such a turn stays refused. A web turn of someone else with no paired device in a listed session gets the same card, which the approver answers on his channel or in the session |
 
+- **A read with wrong arguments.** A `host_call` of a tool of `readTools`
+  with an argument that the tool does not have (`connection` for
+  `profile`), or with no profile where the read needs one, is refused before
+  a card, and the reason tells the agent what to send. Another profile, and
+  each call that is not such a read, takes the card as before.
 - **Where the card goes.** The plugin checks the product config at its
   load. `approvals.plugin.targets` must be the approver only, in his direct
   chat, and `approvals.plugin.mode` must be `"targets"`. With a

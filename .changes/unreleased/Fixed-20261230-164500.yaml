@@ -1,0 +1,3 @@
+kind: Fixed
+body: 'A `host_call` of a read tool with an argument that the tool does not have (`connection` for `profile`), or with no profile where the read needs one, is refused with the right form and shows no approval card. Another profile and each write take the card as before. The description of the tool gives the exact form of a read.'
+time: 2026-12-30T16:45:00Z
