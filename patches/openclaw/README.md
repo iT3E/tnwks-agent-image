@@ -33,4 +33,5 @@ and when it goes.
 - **Public:** the series goes into a public image. The author lines, the
   messages and the code follow the privacy rules of
   [AGENTS.md](../../AGENTS.md), and `bin/privacy-check` reads these files.
-- A change here goes to the owner (`.github/merge-tiers.toml`).
+- A change here goes to the model review (`.github/merge-tiers.toml`). The
+  owner merges the deploy of the image in tnwks-ops.
