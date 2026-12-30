@@ -1,3 +1,0 @@
-kind: Fixed
-body: 'The upgrade test finds the last published release when newer ones have no image, so releases build again'
-time: 2026-12-30T10:20:00.000000000Z

@@ -3,6 +3,18 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.38.0 - 2026-12-30
+
+### Changed
+
+* Dependency updates of the test cluster image, and a pinned Dockerfile syntax image
+* A change of the Dockerfile goes to the model review and no longer needs a code owner review
+
+### Fixed
+
+* The upgrade test finds the last published release when newer ones have no image, so releases build again
+* The code owner list names the seal plugin, as the tier file does, so the merge check can pass a pull request again
+
 ## v0.37.3 - 2026-12-29
 
 ### Fixed
