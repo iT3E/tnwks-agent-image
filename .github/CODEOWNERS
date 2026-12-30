@@ -18,6 +18,7 @@
 /official-plugins.txt @iT3E
 /clawhub-plugins.txt @iT3E
 /plugins/host-approval/ @iT3E
+/plugins/seal/ @iT3E
 
 # optional_paths: the prompt files, in any folder.
 **/CLAUDE.md @iT3E

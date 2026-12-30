@@ -746,7 +746,8 @@ CI from [iT3E/github-workflows](https://github.com/iT3E/github-workflows);
   that says why the head goes to the owner. The tier file
   `.github/merge-tiers.toml` (read from `main`) sends `image/`, the
   patches, the plugin lists, the approval plugin and the workflows to the
-  owner; the rest, the `Dockerfile` included, goes to the model. `.github/CODEOWNERS` lists the same paths.
+  owner; the rest, the `Dockerfile` included, goes to the model.
+  `.github/CODEOWNERS` lists the same paths.
 - `task precommit:init` installs the hooks: betterleaks, the privacy
   denylist (staged files, git identity, commit message) and ruff format.
 - Each PR adds a Changie fragment (`changie new`) or carries the
