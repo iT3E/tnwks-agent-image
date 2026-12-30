@@ -7,24 +7,23 @@
 
 [hard]
 paths = [
-  # The workflows, the Renovate config, the labels, the privacy allow list
-  # and this file.
-  ".github/",
+  # What runs with the rights of the repository, what decides a merge, and
+  # the exceptions of the privacy check.
+  ".github/workflows/",
+  ".github/CODEOWNERS",
+  ".github/merge-tiers.toml",
+  ".github/privacy-allow",
   # The agent instruction files, and the filters of git, in any folder.
   "**/AGENTS.md",
   "**/.gitattributes",
   # The rules of the secret scan, and the privacy check.
   ".betterleaks.toml",
   "bin/privacy-check",
-  # What goes into the image: the files of its build, the patches of the
-  # product, and the plugin lists (a plugin goes in at build time only, the
-  # agent can not add one). The Dockerfile itself goes to the model.
-  "image/",
-  # The patch series of OpenClaw that the release image builds on.
-  "patches/",
-  "plugins.txt",
-  "official-plugins.txt",
-  "clawhub-plugins.txt",
+  # What goes into the image (the Dockerfile, image/, patches/, the plugin
+  # lists) goes to the model: a release changes no live agent. The owner
+  # decides at the deploy, a pull request in tnwks-ops that moves the image
+  # of a gateway. The two plugins below stay, because that pull request
+  # shows a version number only.
   # The approval plugin: which tool calls wait for the owner.
   "plugins/host-approval/",
   # The seal plugin: it encrypts values for the owner and for the cluster.

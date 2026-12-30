@@ -7,16 +7,14 @@
 # with a comment, and the reviewer App does not approve it.
 # Keep this file and the tier file the same list.
 
-/.github/ @iT3E
+/.github/workflows/ @iT3E
+/.github/CODEOWNERS @iT3E
+/.github/merge-tiers.toml @iT3E
+/.github/privacy-allow @iT3E
 **/AGENTS.md @iT3E
 **/.gitattributes @iT3E
 /.betterleaks.toml @iT3E
 /bin/privacy-check @iT3E
-/image/ @iT3E
-/patches/ @iT3E
-/plugins.txt @iT3E
-/official-plugins.txt @iT3E
-/clawhub-plugins.txt @iT3E
 /plugins/host-approval/ @iT3E
 /plugins/seal/ @iT3E
 

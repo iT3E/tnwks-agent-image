@@ -4,6 +4,7 @@
 #
 # Usage: bin/image-test <image ref>
 #
+# 0. OpenClaw is a stable release (tests/test_product_release.py).
 # 1. The checks that need Docker only (tests/test_image.py). They run on a
 #    workstation too (`task test`). Then the upgrade from the previous
 #    release on PostgreSQL (tests/test_upgrade.py), in both places too.
@@ -20,6 +21,7 @@ export PYTHONDONTWRITEBYTECODE=1
 
 echo "== the image: $image"
 echo "== the image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
+(cd "$repo/tests" && python3 -m unittest -v test_product_release)
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 
 # The upgrade from the previous release on PostgreSQL (tests/test_upgrade.py).

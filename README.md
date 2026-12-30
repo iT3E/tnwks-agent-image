@@ -571,7 +571,7 @@ repository ([`.github/renovate.json5`](.github/renovate.json5)).
 
 | Pin | Where | Update |
 | --- | --- | --- |
-| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. The `openclaw check` of the PR re-applies the series of `patches/openclaw/` to the new tag |
+| OpenClaw | `Dockerfile`, the default of `PRODUCT_IMAGE` (the `product` stage) | Renovate, tag and digest. Stable releases only: a plain version that is not newer than the npm tag `latest` (`tests/test_product_release.py`). A patch release (`2026.11.x`) and a new digest merge when CI is green. A new monthly line waits for a review. The plugins move with it. The `openclaw check` of the PR re-applies the series of `patches/openclaw/` to the new tag |
 | The ClawHub plugins | [`clawhub-plugins.txt`](clawhub-plugins.txt), a version and a sha256 each | By hand, after a look at the source diff of the release. Renovate does not read the file |
 | OpenShell | `Dockerfile`, the `openshell-release` stage | Renovate, tag and digest. The CLI in the image, and the chart and images of the test cluster, follow it |
 | The images of the test cluster | [`.github/test-cluster/Dockerfile`](.github/test-cluster/Dockerfile) | Renovate, tag and digest. A change there makes no release |
@@ -749,9 +749,11 @@ CI from [iT3E/github-workflows](https://github.com/iT3E/github-workflows);
 - On a PR of the infra agent, the reviewer App of the merge check approves
   the head when the model passes it. Otherwise it leaves a comment review
   that says why the head goes to the owner. The tier file
-  `.github/merge-tiers.toml` (read from `main`) sends `image/`, the
-  patches, the plugin lists, the approval plugin and the workflows to the
-  owner; the rest, the `Dockerfile` included, goes to the model.
+  `.github/merge-tiers.toml` (read from `main`) sends the workflows,
+  the merge and privacy rules, the agent instruction files, and the approval
+  and seal plugins to the owner. The rest goes to the model, the
+  `Dockerfile`, `patches/` and the plugin lists included: a release changes
+  no live agent, and the owner merges the deploy in tnwks-ops.
   `.github/CODEOWNERS` lists the same paths.
 - `task precommit:init` installs the hooks: betterleaks, the privacy
   denylist (staged files, git identity, commit message) and ruff format.

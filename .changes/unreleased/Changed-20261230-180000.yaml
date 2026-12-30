@@ -1,0 +1,3 @@
+kind: Changed
+body: 'OpenClaw updates to stable releases only: Renovate takes no beta, and a test checks the version against the npm tag latest'
+time: 2026-12-30T18:00:00.000000000Z
