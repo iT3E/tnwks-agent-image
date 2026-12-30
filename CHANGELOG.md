@@ -3,6 +3,14 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.39.0 - 2026-12-30
+
+### Changed
+
+* OpenClaw updates to stable releases only: Renovate takes no beta, and a test checks the version against the npm tag latest
+* OpenClaw 2026.12.24, with the Talk mute patch rebased: muting cancels a pending chime, and screen readers hear the mute during a reply
+* What goes into the image needs no code owner review: patches, build files, plugin lists and the Renovate config. The owner merges the deploy in tnwks-ops
+
 ## v0.38.1 - 2026-12-30
 
 ### Fixed

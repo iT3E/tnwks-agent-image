@@ -1,3 +1,0 @@
-kind: Changed
-body: 'What goes into the image needs no code owner review: patches, build files, plugin lists and the Renovate config. The owner merges the deploy in tnwks-ops'
-time: 2026-12-30T19:30:00.000000000Z

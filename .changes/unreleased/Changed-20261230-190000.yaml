@@ -1,3 +1,0 @@
-kind: Changed
-body: 'OpenClaw 2026.12.24, with the Talk mute patch rebased: muting cancels a pending chime, and screen readers hear the mute during a reply'
-time: 2026-12-30T19:00:00.000000000Z
