@@ -64,6 +64,23 @@ const READ_ARGS = Object.freeze({
   "read-session-output": { args: ["name", "lines", "profile"], profile: false },
 });
 
+// The arguments that each read tool has in the host server itself, from the
+// schemas in its source (ssh-mcp v2.27.1, commit 69cb01f6, src/tools). Kept
+// apart from READ_ARGS: that list says what runs with no card, this one what
+// exists. Today the two hold the same names. When a new release adds an
+// argument, add it here; until it is in READ_ARGS too, it takes the card.
+const SERVER_READ_ARGS = Object.freeze({
+  "read-command": ["profile", "command"],
+  "sftp-list": ["profile", "remotePath", "maxEntries"],
+  "sftp-download": ["profile", "remotePath"],
+  "list-connections": [],
+  "list-sessions": ["profile"],
+  "read-session-output": ["profile", "name", "lines"],
+});
+
+// The names that an agent sends for the profile by mistake.
+const PROFILE_MISNAMES = new Set(["connection", "connectionName"]);
+
 const CONFIG_KEYS = new Set([
   "mode",
   "serverPrefixes",
@@ -475,6 +492,36 @@ export function isOpenRead(tool, params, config) {
   if (!Object.keys(p).every((key) => shape.args.includes(key))) return false;
   if (shape.profile) return p.profile === config.readProfile;
   return p.profile === undefined || p.profile === config.readProfile;
+}
+
+// The fault in the arguments of a read that a host_call names, as a text
+// that tells the agent what to send, or undefined. A fault is an argument
+// that the tool does not have, or no profile where the read needs one: a
+// card for such a call asks the approver about a mistake of the agent. Only
+// host-call.js uses it, to refuse; undefined grants nothing, the call then
+// takes the decision below. So another profile, and an argument that the
+// server has but READ_ARGS does not list, still take the card.
+export function readArgsFault(tool, args, config, serverArgs = SERVER_READ_ARGS) {
+  if (!config?.readTools?.has(tool)) return undefined;
+  const shape = READ_ARGS[tool];
+  const real = serverArgs[tool];
+  if (!shape || !real) return undefined;
+  const unknown = Object.keys(args).find((key) => !real.includes(key));
+  const noProfile = args.profile === undefined || args.profile === null || args.profile === "";
+  if (unknown === undefined && !(shape.profile && noProfile)) return undefined;
+  const takes = `${tool} takes ${real.length > 0 ? `{${real.join(", ")}}` : "no arguments"}`;
+  const send = `send profile:${JSON.stringify(config.readProfile)}`;
+  if (unknown === undefined) return `${takes}; no profile is given, ${send}`;
+  // The reason goes to the log: a key that is not a plain name is not in it.
+  const named = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(unknown) ? JSON.stringify(unknown) : "a key of the call";
+  const misnamed = PROFILE_MISNAMES.has(unknown);
+  let hint = "leave it out";
+  if (noProfile && real.includes("profile") && (shape.profile || misnamed)) {
+    // Another host than the read profile: do not send the agent to the wrong one.
+    const other = misnamed && typeof args[unknown] === "string" && args[unknown] !== config.readProfile;
+    hint = other ? `send that name as profile (only profile:${JSON.stringify(config.readProfile)} runs with no card)` : send;
+  }
+  return `${takes}; ${named} is not an argument, ${hint}`;
 }
 
 // A code fence longer than each run of backticks in the text, so the text
