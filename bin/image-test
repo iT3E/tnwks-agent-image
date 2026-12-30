@@ -8,6 +8,7 @@
 # 1. The checks that need Docker only (tests/test_image.py). They run on a
 #    workstation too (`task test`). Then the upgrade from the previous
 #    release on PostgreSQL (tests/test_upgrade.py), in both places too.
+#    Beside them, the update check of the host approval plugin.
 # 2. In CI only: a kind cluster with the sandbox layer at the pinned release,
 #    a mock model server and a trace collector (tests/kind/up.sh). Then the
 #    tool test (tests/test_tools.py) and the trace test (tests/test_traces.py).
@@ -22,23 +23,36 @@ export PYTHONDONTWRITEBYTECODE=1
 echo "== the image: $image"
 echo "== the image size: $(docker image inspect --format '{{.Size}}' "$image") bytes"
 (cd "$repo/tests" && python3 -m unittest -v test_product_release)
+# The update check of the host approval plugin (tests/host-approval-check),
+# in CI, or on a workstation with IMAGE_TEST_HOST_APPROVAL=1. It needs the
+# released host server image, a `host-mcp` stage of
+# .github/test-cluster/Dockerfile. A missing pin fails the test.
+#
+# It takes about 9 minutes, most of them waits, and shares nothing with the
+# other tests: its containers, its network and its work folder have names of
+# their own, and no test publishes a port. So in CI it runs beside them, and
+# its output comes in one piece at the end. On a workstation it runs first.
+host_approval_check=on
+host_pid=""
+if [[ "$host_approval_check" == "on" && ( "${CI:-}" == "true" || "${IMAGE_TEST_HOST_APPROVAL:-}" == "1" ) ]]; then
+  echo "== the update check of the host approval plugin"
+  if [[ "${CI:-}" == "true" ]]; then
+    echo "started beside the other tests; its output is at the end"
+    host_log="$(mktemp "${RUNNER_TEMP:-/tmp}/host-approval-check.XXXXXX.log")"
+    "$repo/tests/host-approval-check/run.sh" "$image" >"$host_log" 2>&1 &
+    host_pid=$!
+  else
+    "$repo/tests/host-approval-check/run.sh" "$image"
+  fi
+else
+  echo "== the update check of the host approval plugin: skipped (host_approval_check=$host_approval_check; it runs in CI, or with IMAGE_TEST_HOST_APPROVAL=1)"
+fi
+
 (cd "$repo/tests" && python3 -m unittest -v test_image)
 
 # The upgrade from the previous release on PostgreSQL (tests/test_upgrade.py).
 echo "== the upgrade test"
 (cd "$repo/tests" && python3 -m unittest -v test_upgrade)
-
-# The update check of the host approval plugin (tests/host-approval-check),
-# in CI, or on a workstation with IMAGE_TEST_HOST_APPROVAL=1. It needs the
-# released host server image, a `host-mcp` stage of
-# .github/test-cluster/Dockerfile. A missing pin fails the test.
-host_approval_check=on
-if [[ "$host_approval_check" == "on" && ( "${CI:-}" == "true" || "${IMAGE_TEST_HOST_APPROVAL:-}" == "1" ) ]]; then
-  echo "== the update check of the host approval plugin"
-  "$repo/tests/host-approval-check/run.sh" "$image"
-else
-  echo "== the update check of the host approval plugin: skipped (host_approval_check=$host_approval_check; it runs in CI, or with IMAGE_TEST_HOST_APPROVAL=1)"
-fi
 
 if [[ "${CI:-}" != "true" && "${IMAGE_TEST_KIND:-}" != "1" ]]; then
   echo "== the tool test and the trace test run in CI only, on a kind cluster: skipped"
@@ -63,3 +77,11 @@ export IMAGE_TEST_KUBECONFIG="$work/kubeconfig"
 export IMAGE_TEST_KUBECTL="$work/bin/kubectl"
 echo "== the tool test and the trace test"
 (cd "$repo/tests" && python3 -m unittest -v test_tools test_traces)
+
+if [[ -n "$host_pid" ]]; then
+  echo "== the update check of the host approval plugin: its result"
+  host_status=0
+  wait "$host_pid" || host_status=$?
+  cat "$host_log"
+  exit "$host_status"
+fi

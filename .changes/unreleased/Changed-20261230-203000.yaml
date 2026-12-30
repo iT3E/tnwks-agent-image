@@ -1,0 +1,3 @@
+kind: Changed
+body: The image test in CI runs the update check of the host approval plugin beside the other tests
+time: 2026-12-30T20:30:00.000000000Z
