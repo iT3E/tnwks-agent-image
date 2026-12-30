@@ -11,11 +11,14 @@
   packageRules: [
     {
       // OpenClaw releases land the day they are cut instead of waiting for
-      // the weekly window of the default preset. Still reviewed: no
-      // automerge, the PR goes through CI and the owner's review.
-      description: "OpenClaw base image: any time, reviewed",
+      // the weekly window of the default preset. Stable releases only: a
+      // plain version, never a beta. tests/test_product_release.py also
+      // checks the pin against the npm tag latest. The version reaches the
+      // live agents through tnwks-ops, where the owner merges it.
+      description: "OpenClaw base image: any time, stable releases only",
       matchDatasources: ["docker"],
       matchPackageNames: ["ghcr.io/openclaw/openclaw"],
+      allowedVersions: "/^\\d{4}\\.\\d{1,2}\\.\\d{1,2}$/",
       schedule: ["at any time"],
     },
   ],
