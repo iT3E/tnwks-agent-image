@@ -15,7 +15,7 @@ and when it goes.
 
 | Patch | Why | Upstream | Since |
 | --- | --- | --- | --- |
-| `0001-feat-ui-mute-the-microphone-during-a-browser-Talk-ca.patch` | A web Talk call can not mute the microphone without ending the call. The Mute microphone / Unmute microphone button of the Talk composer disables the audio tracks of the microphone stream, so the call stays connected and sends silence. The mute stays on over a voice change and in split Talk, where each turn opens its own microphone. | Not opened yet: no issue and no pull request | The lab POC `pwa-talk-mute`, then one patch with tests, on v2026.12.21 |
+| `0001-feat-ui-mute-the-microphone-during-a-browser-Talk-ca.patch` | A web Talk call can not mute the microphone without ending the call. The Mute microphone / Unmute microphone button of the Talk composer disables the audio tracks of the microphone stream, so the call stays connected and sends silence. The mute stays on over a voice change and in split Talk, where each turn opens its own microphone. | [openclaw#234533](https://github.com/openclaw/openclaw/pull/234533), open | The lab POC `pwa-talk-mute`, then one patch with tests. Since v2026.12.24 it is the net change of the upstream pull request, without its docs line |
 
 ## Rules
 
