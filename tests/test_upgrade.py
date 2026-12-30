@@ -96,7 +96,9 @@ READY = (
 
 def previous_release():
     """The newest release of .changes/ that the registry has. In the build of
-    a release tag, the newest one is that release, which is not pushed yet."""
+    a release tag, the newest one is that release, which is not pushed yet.
+    A release whose build failed or still runs has no image either, so look
+    further back than one: 0.37.2 and 0.37.3 were tagged and never pushed."""
     versions = sorted(
         (
             tuple(int(n) for n in path.stem[1:].split("."))
@@ -105,7 +107,7 @@ def previous_release():
         reverse=True,
     )
     errors = []
-    for version in versions[:2]:
+    for version in versions[:10]:
         image = "ghcr.io/it3e/tnwks-agent-image:" + ".".join(map(str, version))
         pull = docker("pull", "-q", image, check=False)
         if pull.returncode == 0:
