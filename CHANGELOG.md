@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.38.1 - 2026-12-30
+
+### Fixed
+
+* A `host_call` of a read tool with an argument that the tool does not have (`connection` for `profile`), or with no profile where the read needs one, is refused with the right form and shows no approval card. Another profile and each write take the card as before. The description of the tool gives the exact form of a read.
+
 ## v0.38.0 - 2026-12-30
 
 ### Changed
