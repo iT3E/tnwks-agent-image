@@ -12,13 +12,13 @@
 **/.gitattributes @iT3E
 /.betterleaks.toml @iT3E
 /bin/privacy-check @iT3E
-/Dockerfile @iT3E
 /image/ @iT3E
 /patches/ @iT3E
 /plugins.txt @iT3E
 /official-plugins.txt @iT3E
 /clawhub-plugins.txt @iT3E
 /plugins/host-approval/ @iT3E
+/plugins/seal/ @iT3E
 
 # optional_paths: the prompt files, in any folder.
 **/CLAUDE.md @iT3E

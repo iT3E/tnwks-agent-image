@@ -4,9 +4,6 @@
 # A changed path that matches [hard] goes to the owner; the rest goes to the
 # model. A pattern that matches no file of main is an error, and an error
 # sends each head to the owner; a pattern of optional_paths may match no file.
-#
-# This repository is on the ask list of the write guard, so a merge also
-# needs the approving review of the owner on the head.
 
 [hard]
 paths = [
@@ -19,9 +16,9 @@ paths = [
   # The rules of the secret scan, and the privacy check.
   ".betterleaks.toml",
   "bin/privacy-check",
-  # What the image is: its build, the patches of the product, and the plugin
-  # lists (a plugin goes in at build time only, the agent can not add one).
-  "Dockerfile",
+  # What goes into the image: the files of its build, the patches of the
+  # product, and the plugin lists (a plugin goes in at build time only, the
+  # agent can not add one). The Dockerfile itself goes to the model.
   "image/",
   # The patch series of OpenClaw that the release image builds on.
   "patches/",
