@@ -283,7 +283,8 @@ direct chat of the approver, and that it cannot decide it: its allow-once
 is refused, the card stays pending, and after his no there no host write
 runs.
 `bin/image-test` runs it in CI under the Build check, and on a workstation
-with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes.
+with `IMAGE_TEST_HOST_APPROVAL=1`. It takes about 10 minutes. In CI it runs
+beside the other tests, and its output comes at the end of the log.
 
 ### The web approver
 
