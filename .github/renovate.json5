@@ -13,7 +13,7 @@
       // OpenClaw releases land the day they are cut instead of waiting for
       // the weekly window of the default preset. Stable releases only: a
       // plain version, never a beta. tests/test_product_release.py also
-      // checks the pin against the npm tag latest. The version reaches the
+      // checks the pin against the latest GitHub release. It reaches the
       // live agents through tnwks-ops, where the owner merges it.
       description: "OpenClaw base image: any time, stable releases only",
       matchDatasources: ["docker"],
