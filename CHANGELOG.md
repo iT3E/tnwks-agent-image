@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.41.0 - 2026-12-31
+
+### Changed
+
+* The release test takes the latest GitHub release of OpenClaw as the limit, no longer the npm tag latest
+
 ## v0.40.0 - 2026-12-31
 
 ### Added
