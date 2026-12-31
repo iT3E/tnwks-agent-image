@@ -31,7 +31,7 @@ FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c60
 
 # The host server: the released image of tnwks-host-mcp, at its tag and
 # digest (ssh-mcp v2.26.0, the pin of the ops repository).
-FROM ghcr.io/it3e/tnwks-host-mcp:0.1.0@sha256:8c17e38459ed4c7bc11f967c40e73a7994a5f2bc5cac7c451a4a3f327d8909d6 AS host-mcp
+FROM ghcr.io/it3e/tnwks-host-mcp:0.4.0@sha256:6bde09b70d973f1e419b21e94edfa626db2866088ac656efbcd0c8ebbc79b9e0 AS host-mcp
 
 # The PostgreSQL server of the upgrade test (tests/test_upgrade.py): the image
 # of the database clusters of the gateways, at the pin of the ops repository.
