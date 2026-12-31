@@ -4,11 +4,11 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import plugin from "../index.js";
-import { GUARD_REASONS, entryNameOf, parseConfig, parseTargets } from "../lib.js";
+import { GUARD_REASONS, entryNameOf, manifestOf, parseConfig, parseTargets } from "../lib.js";
 import { guardBody, tellGuard } from "../handoff.js";
 import { runSops, sopsArgs } from "../sops.js";
-import { marker, openDummy, throwawayKey } from "./age.js";
-import { harness, made, target } from "./helpers.js";
+import { copy, marker, openDummy, throwawayKey } from "./age.js";
+import { harness, login, made, target } from "./helpers.js";
 
 const read = (name) => JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
 const hash = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -96,6 +96,105 @@ test("a rotation gives every copy the same new value, with no card", async () =>
   assert.match(values[0][0], /^[a-z0-9]{48}$/);
   assert.deepEqual(h.removed, []);
   nothingLeaks(h, values[0][0], values[1][0]);
+});
+
+const loginOf = (file, identity) => {
+  const { data, ...rest } = openDummy(file, identity);
+  const text = Object.fromEntries(Object.entries(data).map(([k, v]) => [k, Buffer.from(v, "base64").toString("utf8")]));
+  return { ...rest, data: text };
+};
+
+test("a login has one password in all copies, and each copy opens for its own recipient only", async () => {
+  const keys = [throwawayKey(), throwawayKey()];
+  // The real sops, behind a script that writes down its arguments and its
+  // environment.
+  const h = harness({
+    targets: [login(keys[0].recipient, keys[1].recipient)],
+    deps: { sops: (o) => runSops({ ...o, sopsPath: join(h.root, "sops") }) },
+  });
+  const trace = join(h.root, "trace");
+  writeFileSync(join(h.root, "sops"),
+    "#!/bin/sh\n{ echo \"$@\"; env; } >> " + trace + "\nexec /usr/local/bin/sops \"$@\"\n", { mode: 0o755 });
+  const calls = [
+    await h.call({ action: "create", target: "dummy-login" }, "allow-once"),
+    await h.call({ action: "rotate", target: "dummy-login" }),
+  ];
+  const passwords = calls.map(({ result }) => {
+    assert.deepEqual(result.files.map((f) => f.path), login("", "").copies.map((c) => c.path));
+    const files = result.files.map((f) => h.file(result.request_id, f.path));
+    const found = files.map((file, i) => {
+      assert.throws(() => openDummy(file, keys[1 - i].identity), "the key of the other copy opens this one");
+      assert.equal(hash(readFileSync(file)), result.files[i].sha256);
+      return loginOf(file, keys[i].identity);
+    });
+    const { password } = found[0].data;
+    assert.match(password, /^[a-z0-9]{48}$/);
+    for (const [i, name] of ["login-one", "login-two"].entries()) {
+      assert.deepEqual(found[i], {
+        apiVersion: "v1", kind: "Secret", metadata: { name, namespace: "example" },
+        type: "kubernetes.io/basic-auth", data: { username: "dummy_user", password },
+      });
+    }
+    for (const text of [...files, trace].map((file) => readFileSync(file, "utf8"))) {
+      assert.ok(!text.includes(password) && !text.includes(Buffer.from(password).toString("base64")));
+    }
+    return password;
+  });
+  assert.equal(readFileSync(trace, "utf8").match(/^encrypt /gm).length, 4);
+  assert.notEqual(passwords[0], passwords[1]);
+  assert.deepEqual(h.told.map((b) => [b.action, b.files.length]), [["create", 2], ["rotate", 2]]);
+  nothingLeaks(h, ...passwords);
+});
+
+test("one bad copy of a login leaves no file of any copy", async () => {
+  const keys = [throwawayKey(), throwawayKey()];
+  const second = (o) => o.path.includes("login-two");
+  const edit = (from, to) => async (o) => {
+    const sealed = (await runSops(o)).toString();
+    if (!second(o)) return Buffer.from(sealed);
+    assert.notEqual(sealed.replace(from, to), sealed, "the edit changes nothing");
+    return Buffer.from(sealed.replace(from, to));
+  };
+  const wrong = (recipients) => (o) => runSops(second(o) ? { ...o, recipients } : o);
+  for (const [sops, code] of [
+    // The recipient of the first copy, both of them, and no usable one.
+    [wrong({ age: [keys[0].recipient], kms: [] }), /bad-sealed-file/],
+    [wrong({ age: keys.map((k) => k.recipient), kms: [] }), /bad-sealed-file/],
+    [wrong({ age: ["age1none"], kms: [] }), /sops-failed/],
+    [edit(/username: ENC\[[^\n]*/, "username: dummy_user"), /bad-sealed-file/],
+    [edit(/password: ENC\[[^\n]*/, "password: plain"), /bad-sealed-file/],
+    [edit(/ *username: [^\n]*\n/, ""), /bad-sealed-file/],
+    [edit("type: kubernetes.io/basic-auth", "type: Opaque"), /bad-sealed-file/],
+    [edit("type: kubernetes.io/basic-auth\n", ""), /bad-sealed-file/],
+  ]) {
+    for (const action of ["create", "rotate"]) {
+      let made = 0;
+      const h = harness({
+        targets: [login(keys[0].recipient, keys[1].recipient)],
+        deps: { sops: (o) => ((made += 1), sops(o)) },
+      });
+      const { error } = await h.call({ action, target: "dummy-login" }, "allow-once");
+      assert.match(error, code);
+      assert.equal(made, 2, "the first copy was good");
+      assert.deepEqual([h.outbox(), h.told], [[], []]);
+      nothingLeaks(h);
+    }
+  }
+  // The second file can not be written, because its folder is the first file.
+  const [one, two] = login(keys[0].recipient, keys[1].recipient).copies;
+  const h = harness({ targets: [login("", "", { copies: [one, { ...two, path: one.path + "/two.sops.yaml" }] })] });
+  assert.match((await h.call({ action: "rotate", target: "dummy-login" })).error, /outbox-failed/);
+  assert.deepEqual([h.outbox(), h.told], [[], []]);
+  // A KMS key at one copy only still needs the session.
+  const kms = { ...two, recipients: { ...two.recipients, kms: [KMS_KEY + "+" + KMS_ROLE] } };
+  const k = harness({ targets: [login("", "", { copies: [one, kms] })] });
+  assert.match((await k.call({ action: "rotate", target: "dummy-login" })).error, /kms-session-missing/);
+  assert.deepEqual([k.outbox(), k.told], [[], []]);
+});
+
+test("a target with no username keeps its form", () => {
+  assert.equal(manifestOf(copy("dummy-one"), "x"),
+    'apiVersion: v1\nkind: Secret\nmetadata:\n    name: "dummy-one"\n    namespace: "example"\ndata:\n    "value": "eA=="\n');
 });
 
 test("an unknown field fails, and its content is in no text", async () => {
@@ -498,7 +597,19 @@ test("the target list is closed", () => {
     { ...good, copies: [good.copies[0], good.copies[0]] },
     made(recipient, { length: 8 }),
     made(recipient, { alphabet: "aab" }),
+    // A username goes with a made password, and with nothing else.
+    { ...good, username: "dummy_user" },
+    made(recipient, { username: "dummy_user" }),
+    ...["", "Dummy", "a b", "a:b", "1a", "$" + "{A}", "a".repeat(64), 7, null].map((username) => login(recipient, recipient, { username })),
+    // The recipients are at the target or at each copy: not at both, not at
+    // some of the copies, and not at none.
+    login(recipient, recipient, { recipients: { age: [recipient] } }),
+    login(recipient, recipient, { recipients: null }),
+    login(recipient, recipient, { copies: login(recipient, recipient).copies.map((c, i) => (i ? c : { ...c, recipients: undefined })) }),
+    login(recipient, recipient, { copies: login(recipient, recipient).copies.map((c) => ({ ...c, recipients: { age: [] } })) }),
+    { ...good, recipients: undefined },
   ];
+  assert.equal(parseTargets(list(login(recipient, recipient)))[0].username, "dummy_user");
   for (const one of bad) assert.throws(() => parseTargets(list(one)), { code: "bad-target-list" });
   assert.throws(() => parseTargets(list(good, good)), { code: "bad-target-list" });
   assert.throws(() => parseTargets("targets: [&a {}, *a]"), { code: "bad-target-list" });

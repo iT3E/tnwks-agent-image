@@ -516,7 +516,7 @@ the path and the sha256 of each file, a request ID and the result.
   store, because a seal deletes the entry that it used.
 - **The steps:** check the call, wait for a card if the target or the action
   needs one, get the value, encrypt it once for each copy with the public keys
-  of the target, check each sealed file, write the files to
+  of that copy, check each sealed file, write the files to
   `seal-outbox/<request id>/` in the workspace, tell the write guard, delete
   the entry, and write one JSON line to the gateway log. The plugin has no
   decrypt.
@@ -532,6 +532,13 @@ the path and the sha256 of each file, a request ID and the result.
   digest of a sealed file, because the files do not exist yet.
 - **The value** goes into the Secret as base64 under `data`, so the variable
   substitution of Flux changes no character of it.
+- **A login** is a made target with a `username`. Its Secret has the type
+  `kubernetes.io/basic-auth` and the keys `username` and `password`, as
+  CloudNativePG reads them. The username is fixed and public, and the made value
+  is the password. A rotation makes a new password and keeps the username.
+- **The recipients** stand at the target when all copies have the same, or at
+  each copy when they differ. A list with both fails. The same value goes in
+  all copies, so each recipient of one copy knows the value of all.
 
 The target list is one YAML file with the key `targets`:
 
@@ -550,6 +557,24 @@ targets:
     recipients:
       age: [age1...]
       kms: []             # <key ARN>+<role ARN>, as .sops.yaml writes it
+    card: false
+  - name: example-login
+    domain: infra
+    kind: made
+    length: 64
+    alphabet: 0123456789abcdef
+    username: example     # makes a login: each key is then password
+    copies:
+      - path: kubernetes/apps/example/db/login.sops.yaml
+        secret: example-login
+        namespace: databases
+        key: password
+        recipients: { age: [age1...], kms: [] }
+      - path: kubernetes/apps/example/app/login.sops.yaml
+        secret: example-login
+        namespace: example
+        key: password
+        recipients: { age: [age1...], kms: [] }
     card: false
 ```
 

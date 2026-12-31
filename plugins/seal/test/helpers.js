@@ -26,6 +26,18 @@ export const made = (recipient, over = {}) =>
     ...over,
   });
 
+// A database login: a fixed username, one made password, and two copies with
+// recipients of their own.
+export const login = (first, second, over = {}) =>
+  made(first, {
+    name: "dummy-login",
+    username: "dummy_user",
+    copies: [["login-one", first], ["login-two", second]].map(([name, recipient]) =>
+      ({ ...copy(name), key: "password", recipients: { age: [recipient] } })),
+    recipients: undefined,
+    ...over,
+  });
+
 // The plugin on a fake product: the hook, then the tool, as the product runs
 // one call. seen holds each text that leaves the plugin.
 export function harness({ targets, deps = {}, config = {}, ctx = {} }) {
