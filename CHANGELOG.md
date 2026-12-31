@@ -3,6 +3,12 @@
 Notable changes to this repository, newest first. Each PR adds a Changie
 fragment under `.changes/unreleased/`; merging to `main` releases them.
 
+## v0.40.0 - 2026-12-31
+
+### Added
+
+* The seal plugin makes database logins: a made target can have a fixed username beside its password, and each copy can have recipients of its own
+
 ## v0.39.0 - 2026-12-30
 
 ### Changed
