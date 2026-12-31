@@ -80,6 +80,8 @@ const AGE_RE = /^age1[02-9ac-hj-np-z]{58}$/;
 // decrypt assumes.
 const KMS_RE = /^(arn:aws:kms:[a-z0-9-]+:[0-9]{12}:key\/[A-Za-z0-9-]+)\+(arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9=,.@_\/-]+)$/;
 const PRINTABLE_RE = /^[\x21-\x7e]+$/;
+// The name of a role of PostgreSQL that needs no quotes, or a hyphen in it.
+const USERNAME_RE = /^[a-z_][a-z0-9_-]{0,62}$/;
 
 // ---- the arguments (C5) ----
 
@@ -143,20 +145,35 @@ export function parseArgs(params) {
 
 // ---- the target list (C2) ----
 
-const TARGET_KEYS = ["name", "domain", "kind", "length", "alphabet", "copies", "recipients", "card"];
+const TARGET_KEYS = ["name", "domain", "kind", "length", "alphabet", "username", "copies", "recipients", "card"];
 
-function parseCopy(copy) {
-  if (!isRecord(copy) || !onlyKeys(copy, ["path", "secret", "namespace", "key"])) fail("bad-target-list");
+function parseRecipients(recipients) {
+  if (!isRecord(recipients) || !onlyKeys(recipients, ["age", "kms"])) fail("bad-target-list");
+  const { age, kms = [] } = recipients;
+  const listOf = (list, re) => Array.isArray(list) && list.every((r) => matches(r, re, 256)) && unique(list);
+  if (!listOf(age, AGE_RE) || age.length < 1 || !listOf(kms, KMS_RE)) fail("bad-target-list");
+  const keys = kms.map((entry) => {
+    const [, arn, role] = KMS_RE.exec(entry);
+    return { arn, role };
+  });
+  if (!unique(keys.map((k) => k.arn))) fail("bad-target-list");
+  return { age: [...age], kms: keys };
+}
+
+// The recipients stand in one place: at the target, for all its copies, or at
+// each copy. A list with both, or with none, does not say who opens a file.
+function parseCopy(copy, shared) {
+  if (!isRecord(copy) || !onlyKeys(copy, ["path", "secret", "namespace", "key", "recipients"])) fail("bad-target-list");
   const { path, secret, namespace, key } = copy;
   const ok = matches(path, PATH_RE, 256) && !path.includes("..") && matches(secret, DNS_RE, 253) &&
     matches(namespace, NAME_RE, 63) && matches(key, DATA_KEY_RE, 253);
-  if (!ok) fail("bad-target-list");
-  return { path, secret, namespace, key };
+  if (!ok || (copy.recipients === undefined) === (shared === undefined)) fail("bad-target-list");
+  return { path, secret, namespace, key, recipients: shared ?? parseRecipients(copy.recipients) };
 }
 
 function parseTarget(target) {
   if (!isRecord(target) || !onlyKeys(target, TARGET_KEYS)) fail("bad-target-list");
-  const { name, domain, kind, length, alphabet, copies, recipients, card } = target;
+  const { name, domain, kind, length, alphabet, username, copies, recipients, card } = target;
   if (!matches(name, NAME_RE, 64) || !matches(domain, NAME_RE, 64) || typeof card !== "boolean") fail("bad-target-list");
   const parsed = { name, domain, kind, card };
   if (kind === "made") {
@@ -169,17 +186,15 @@ function parseTarget(target) {
     fail("bad-target-list");
   }
   if (!Array.isArray(copies) || copies.length < 1 || copies.length > 16) fail("bad-target-list");
-  parsed.copies = copies.map(parseCopy);
-  if (!isRecord(recipients) || !onlyKeys(recipients, ["age", "kms"])) fail("bad-target-list");
-  const { age, kms = [] } = recipients;
-  const listOf = (list, re) => Array.isArray(list) && list.every((r) => matches(r, re, 256)) && unique(list);
-  if (!listOf(age, AGE_RE) || age.length < 1 || !listOf(kms, KMS_RE)) fail("bad-target-list");
-  const keys = kms.map((entry) => {
-    const [, arn, role] = KMS_RE.exec(entry);
-    return { arn, role };
-  });
-  if (!unique(keys.map((k) => k.arn))) fail("bad-target-list");
-  parsed.recipients = { age: [...age], kms: keys };
+  const shared = recipients === undefined ? undefined : parseRecipients(recipients);
+  parsed.copies = copies.map((copy) => parseCopy(copy, shared));
+  // A login: the username is public and fixed, and the made value is its
+  // password.
+  if (username !== undefined) {
+    const ok = kind === "made" && matches(username, USERNAME_RE, 63) && parsed.copies.every((c) => c.key === "password");
+    if (!ok) fail("bad-target-list");
+    parsed.username = username;
+  }
   return parsed;
 }
 
@@ -267,17 +282,24 @@ export function checkValue(value) {
 
 export const encodeValue = (value) => Buffer.from(value, "utf8").toString("base64");
 
+export const LOGIN_TYPE = "kubernetes.io/basic-auth";
+
 // The value goes in as base64 under data. So no character of it has a meaning
-// for YAML, or for the variable substitution of Flux.
-export function manifestOf(copy, value) {
+// for YAML, or for the variable substitution of Flux. With a username the
+// Secret is a login, in the form that CloudNativePG reads.
+export function manifestOf(copy, value, username) {
+  const line = (key, text) => "    " + JSON.stringify(key) + ": " + JSON.stringify(encodeValue(text));
+  const login = username !== undefined;
   return [
     "apiVersion: v1",
     "kind: Secret",
     "metadata:",
     "    name: " + JSON.stringify(copy.secret),
     "    namespace: " + JSON.stringify(copy.namespace),
+    ...(login ? ["type: " + LOGIN_TYPE] : []),
     "data:",
-    "    " + JSON.stringify(copy.key) + ": " + JSON.stringify(encodeValue(value)),
+    ...(login ? [line("username", username)] : []),
+    line(copy.key, value),
     "",
   ].join("\n");
 }

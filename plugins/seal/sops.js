@@ -2,7 +2,7 @@
 // output. There is no decrypt here, and no key that could do one.
 import { spawn } from "node:child_process";
 import { parse } from "yaml";
-import { SealError, encodeValue } from "./lib.js";
+import { LOGIN_TYPE, SealError, encodeValue } from "./lib.js";
 
 export const SOPS_PATH = "/usr/local/bin/sops";
 export const ENCRYPTED_REGEX = "^(data|stringData)$";
@@ -80,9 +80,12 @@ const sameSet = (a, b) => a.length === b.length && new Set([...a, ...b]).size ==
 const keysAre = (obj, keys) => obj !== null && typeof obj === "object" && sameSet(Object.keys(obj), keys);
 const OTHER_KEYS = ["gcp_kms", "azure_kv", "hc_vault", "hckms", "pgp", "key_groups"];
 
-// The sealed file holds this copy, encrypted, for exactly the recipients of
-// the target. Any difference drops the file.
-export function checkSealed(bytes, { copy, recipients, value }) {
+// The sealed file holds this copy, encrypted, for exactly its recipients. Any
+// difference drops the file.
+export function checkSealed(bytes, { copy, value, username }) {
+  const { recipients } = copy;
+  const login = username !== undefined;
+  const keys = login ? ["username", copy.key] : [copy.key];
   const bad = () => {
     throw new SealError("bad-sealed-file");
   };
@@ -94,11 +97,12 @@ export function checkSealed(bytes, { copy, recipients, value }) {
   } catch {
     bad();
   }
-  if (!keysAre(doc, ["apiVersion", "kind", "metadata", "data", "sops"])) bad();
+  if (!keysAre(doc, ["apiVersion", "kind", "metadata", ...(login ? ["type"] : []), "data", "sops"])) bad();
+  if (login && doc.type !== LOGIN_TYPE) bad();
   if (doc.apiVersion !== "v1" || doc.kind !== "Secret") bad();
   if (!keysAre(doc.metadata, ["name", "namespace"])) bad();
   if (doc.metadata.name !== copy.secret || doc.metadata.namespace !== copy.namespace) bad();
-  if (!keysAre(doc.data, [copy.key]) || !/^ENC\[AES256_GCM,/.test(String(doc.data[copy.key]))) bad();
+  if (!keysAre(doc.data, keys) || !keys.every((k) => /^ENC\[AES256_GCM,/.test(String(doc.data[k])))) bad();
   const { sops } = doc;
   if (sops === null || typeof sops !== "object" || sops.encrypted_regex !== ENCRYPTED_REGEX) bad();
   if (OTHER_KEYS.some((k) => sops[k] !== undefined && sops[k] !== null && sops[k].length !== 0)) bad();

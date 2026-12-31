@@ -100,18 +100,21 @@ export function makePlugin(deps = {}) {
 
       const sealFiles = async ({ args, target, ctx, requestId, cardId, signal }) => {
         if (!ctx?.workspaceDir) throw new SealError("no-workspace");
-        const env = await session(config).env(target.recipients.kms);
+        const env = await session(config).env(target.copies.flatMap((copy) => copy.recipients.kms));
         const value = checkValue(
           target.kind === "made"
             ? makeValue(target.length, target.alphabet)
             : await resolve(args.entry, ctx.getRuntimeConfig?.() ?? ctx.runtimeConfig ?? ctx.config),
         );
+        const { username } = target;
+        // Each copy is made and checked in memory first, so a fault of one
+        // copy leaves no file.
         const files = [];
         for (const copy of target.copies) {
-          const manifest = manifestOf(copy, value);
-          const sealed = await sops({ path: copy.path, manifest, recipients: target.recipients, env, signal });
-          const bytes = setKmsRoles(sealed, target.recipients.kms);
-          checkSealed(bytes, { copy, recipients: target.recipients, value });
+          const manifest = manifestOf(copy, value, username);
+          const sealed = await sops({ path: copy.path, manifest, recipients: copy.recipients, env, signal });
+          const bytes = setKmsRoles(sealed, copy.recipients.kms);
+          checkSealed(bytes, { copy, value, username });
           files.push({ path: copy.path, bytes, digest: sha256(bytes) });
         }
         const dir = await writeOutbox(ctx.workspaceDir, requestId, files);
