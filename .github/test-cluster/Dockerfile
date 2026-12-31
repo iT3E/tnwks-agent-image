@@ -36,4 +36,4 @@ FROM ghcr.io/it3e/tnwks-host-mcp:0.1.0@sha256:8c17e38459ed4c7bc11f967c40e73a7994
 # The PostgreSQL server of the upgrade test (tests/test_upgrade.py): the image
 # of the database clusters of the gateways, at the pin of the ops repository.
 # Its major version is the one of those clusters: do not move it before them.
-FROM ghcr.io/cloudnative-pg/postgresql:17.12-202612070809-standard-trixie@sha256:034bc0737e924b25221dacf499905f5775f4a5bcfc97e39558180bfad345b758 AS postgres
+FROM ghcr.io/cloudnative-pg/postgresql:19.0-202612070809-standard-trixie@sha256:1bc76135bc5d85412cac6b921aa18999a65fc95ffb5e7232b4c60046c94f52ff AS postgres
