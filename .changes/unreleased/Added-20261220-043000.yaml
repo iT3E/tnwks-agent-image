@@ -1,0 +1,3 @@
+kind: Added
+body: A spoken "think hard" or "back to low" at the start of a Talk voice turn sets the thinking level of that turn and of the later voice turns of the chat, on a pod with TNWKS_TALK_VOICE_THINKING=1.
+time: 2026-12-20T04:30:00.000000Z
