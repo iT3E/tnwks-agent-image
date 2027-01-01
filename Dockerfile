@@ -14,7 +14,7 @@
 # passes PRODUCT_IMAGE: OpenClaw of this release's tag with the series
 # applied (openclaw-build.yaml, patches/openclaw/README.md). With none, it
 # builds on this pin. The lab passes its own image (lab/README.md).
-ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.26@sha256:3769edc15332de597516537340d26577b47ffdc10b39983243740467125272da
+ARG PRODUCT_IMAGE=ghcr.io/openclaw/openclaw:2026.12.27@sha256:d79d3e568b873ffb5980f8938b0eb21cd9082bde30104c8d057a6143971e8033
 FROM ${PRODUCT_IMAGE} AS product
 
 # The sandbox layer, at one OpenShell release and its digest. This image is
